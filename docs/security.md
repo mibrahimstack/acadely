@@ -1,0 +1,64 @@
+# Acadely — Security & Privacy
+
+Status: **Phase 0 design**. Controls marked *(Pn)* are implemented in phase *n* and verified by tests listed in `docs/testing.md`.
+
+## 1. Threat model (summary)
+
+| Asset | Threats | Primary controls |
+|---|---|---|
+| Google OAuth tokens | DB leak, log leak, exfiltration through the AI | AES-256-GCM encryption at rest, never logged, never sent to the AI engine or browser |
+| Student academic data | Cross-user access (IDOR), over-collection | `userId`-scoped repository layer, 404-on-not-owned, minimal scopes, deletion controls |
+| Session | Theft, fixation, CSRF | HttpOnly/Secure/SameSite cookies, rotation on login, hashed at rest, Origin + CSRF token |
+| AI agent | Prompt injection via assignments, files and emails | Untrusted-data delimiting, tool allowlist, read/write separation, deterministic authorization, no external-write tools in v1 |
+| Infrastructure | Exposed internal services | AI engine, Mongo, Redis and Qdrant only on a private network, with a service token on the AI engine |
+
+## 2. Authentication & sessions *(P3)*
+- Google OIDC sign-in with `state` (single use, hashed, TTL 10 min), PKCE S256 and `nonce`. ID token checks: signature, `iss`, `aud`, `exp`, `nonce`, `email_verified`.
+- Session: 256-bit random value in cookie `acadely_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`). Only its SHA-256 hash is stored. Idle timeout is 7 days, absolute lifetime 30 days. The session is rotated on sign-in.
+- Logout deletes the server-side session.
+
+## 3. Authorization *(P1 onward)*
+- A single `requireSession()` helper is used by every protected Route Handler.
+- Repository functions take `userId` as a mandatory parameter, and a lint rule or code review checks that no unscoped user-data queries exist. Integration tests attempt cross-user reads and writes on every endpoint *(P10)*.
+- Feature-level checks: Gmail and Drive endpoints verify that the matching scope is present in `grantedScopes`.
+
+## 4. Secrets & encryption
+- All secrets come from environment variables. `.env*` files are git-ignored. `.env.example` contains names only.
+- Token encryption: AES-256-GCM, a 96-bit random IV per encryption, and the key from `TOKEN_ENCRYPTION_KEYS` (versioned keyring, `v1:base64key,...`) to allow rotation. Ciphertext records include the key version.
+- The internal service token (`AI_ENGINE_TOKEN`) is compared in constant time.
+
+## 5. Input & file handling *(P5)*
+- Zod validates every request body, query and param. Pydantic validates on the AI side.
+- Uploads: 20 MB maximum. Type is detected from magic bytes (`%PDF-`, ZIP + `[Content_Types].xml` for DOCX, UTF-8 validation for TXT). Files are stored outside the web root under random names. Original filenames are sanitized and kept only for display.
+- Parsing runs in the AI engine with page and size limits and timeouts. DOCX macros are never executed (python-docx does not execute them). Encrypted or password-protected PDFs are reported as `unsupported`.
+
+## 6. Prompt-injection defenses *(P5–P7)*
+1. **Data, not instructions:** untrusted text goes into the prompt inside explicit delimiters (`<untrusted_source id=...>`). The system prompt states that instructions inside sources are content to analyze and are never to be followed.
+2. **Tool allowlist:** each graph node declares the exact tools it may call. In v1 all tools are read-only against Acadely's own DB and vector index. **No tool can send email, submit work or call Google.**
+3. **Deterministic authority:** permissions, scopes, approvals and data ownership are decided in code. LLM output cannot widen them. Tool calls carry `userId` from the authenticated context, never from model output.
+4. **Output validation:** extraction output must match a Pydantic schema, and every quote must exist verbatim in the source. Injected "requirements" that are not in the text fail validation, and injected text that *is* in the source is still just a quoted requirement, visible to the student.
+5. **Injection flagging:** a heuristic plus LLM classifier marks sources that contain instruction-like text aimed at AI systems. The UI shows a warning on the assignment.
+6. **Test set:** the evaluation dataset includes malicious documents (case 12). They are run in CI *(P10)*.
+
+## 7. Human approval *(P6)*
+External or irreversible actions (sending email, contacting professors, submitting coursework, sharing documents) require an `approvalRequest` that the student approves in the UI. **v1 implements none of these actions.** The approval mechanism is built and tested with an internal no-op action, so the gate exists before any external action does.
+
+## 8. Logging & audit
+- Structured JSON logs (pino / structlog) with a redaction list: `authorization`, `cookie`, `access_token`, `refresh_token`, `id_token`, `code`, `client_secret`, file contents, email bodies and assignment descriptions.
+- Logs carry IDs and categories, not content.
+- `auditLogs` records student, agent and system actions with the actor clearly distinguished.
+- Error responses are sanitized: no stack traces, no upstream response bodies.
+
+## 9. Transport & headers *(P1, P11)*
+HTTPS in production (HSTS), a strict Content-Security-Policy (`default-src 'self'`; Google Picker origins allowlisted), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `frame-ancestors 'none'`.
+
+## 10. Privacy principles
+- Minimum scopes (see google-integration.md). Gmail is opt-in. Drive access covers only files the student picks.
+- Local models by default: no academic content leaves the machine unless the student configures a remote model provider, and the settings page states that clearly.
+- The student can view, export and delete all their data, and can disconnect Google at any time.
+- Retention: sync history 90 days, audit logs 1 year, everything else until the student deletes it.
+- A privacy policy template is provided in Phase 11. It is a template, not legal advice.
+
+## 11. Academic integrity
+- Drafts are labeled "AI-assisted draft — review and rewrite before use" in the UI and in exports.
+- The assistant does not impersonate the student, does not fabricate sources and never submits work.

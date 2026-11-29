@@ -1,0 +1,51 @@
+{
+  "name": "@acadely/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node ../../infrastructure/scripts/with-root-env.mjs next dev",
+    "build": "node ../../infrastructure/scripts/with-root-env.mjs next build",
+    "start": "node ../../infrastructure/scripts/with-root-env.mjs next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@acadely/database": "*",
+    "@acadely/queue": "*",
+    "@acadely/shared-types": "*",
+    "@acadely/validation": "*",
+    "@hookform/resolvers": "7.0.9",
+    "@tanstack/react-query": "5.108.4",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
+    "lucide-react": "1.84.0",
+    "motion": "14.14.0",
+    "next": "16.4.6",
+    "next-themes": "0.4.6",
+    "radix-ui": "1.8.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-hook-form": "7.92.0",
+    "recharts": "3.11.3",
+    "server-only": "0.0.1",
+    "shadcn": "4.23.1",
+    "tw-animate-css": "1.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@acadely/config": "*",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "jsdom": "31.0.1",
+    "tailwindcss": "4.3.3"
+  }
+}

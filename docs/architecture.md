@@ -1,0 +1,184 @@
+# Acadely — System Architecture
+
+Status: **Phase 1**. The infrastructure is implemented: services, health checks, data-store wiring and the shared packages (`database`, `queue`, `validation`, `shared-types`, `config`). Product features are not. Each section records the decision and why it was made. Anything not yet verified against a running system is marked *unverified*.
+
+---
+
+## 1. Goals that shape the architecture
+
+| Goal | Architectural consequence |
+|---|---|
+| Zero-guessing | Original source content is immutable and stored separately from AI interpretation. Every extracted field points at a verifiable evidence span. Deterministic code, not the LLM, checks those spans. |
+| Proactive | Background workers sync on a schedule, independently of the UI. Push notifications (Pub/Sub) can be added later behind the same "source event" interface. |
+| Reliable / recoverable | Jobs are idempotent and keyed. LangGraph checkpoints persist to MongoDB. Every workflow run is recorded. |
+| Privacy | Google tokens never leave the TypeScript trust zone. The AI engine receives content, never credentials. Local LLMs and local embeddings by default. |
+| Cost-efficient | Local Ollama and Sentence Transformers by default. Analysis re-runs only when a source content hash changes. |
+| Extensible to other LMSs | Each provider sits behind a `SourceProvider` adapter that emits normalized records. Google Classroom is the first adapter. |
+
+## 2. Services
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Next.js UI<br/>React / TanStack Query]
+  end
+
+  subgraph TS["TypeScript trust zone (holds Google tokens)"]
+    WEB[apps/web<br/>Next.js 16 App Router<br/>Route Handlers]
+    WORKER[apps/worker<br/>BullMQ workers + schedulers]
+  end
+
+  subgraph PY["Python AI zone (no credentials)"]
+    AI[services/ai-engine<br/>FastAPI + LangGraph]
+    OLLAMA[(Ollama<br/>local LLM)]
+    EMB[Sentence Transformers<br/>in-process]
+  end
+
+  MONGO[(MongoDB<br/>app data + LangGraph checkpoints)]
+  REDIS[(Redis<br/>BullMQ queues, rate limits)]
+  QDRANT[(Qdrant<br/>vector index)]
+  GOOGLE[[Google APIs<br/>OAuth, Classroom, Drive, Gmail]]
+
+  UI -- HTTPS, session cookie --> WEB
+  WEB -- enqueue jobs --> REDIS
+  WORKER -- consume jobs --> REDIS
+  WEB <--> MONGO
+  WORKER <--> MONGO
+  WORKER -- OAuth access token --> GOOGLE
+  WEB -- OAuth code exchange --> GOOGLE
+  WORKER -- internal HTTP + service token<br/>content only --> AI
+  WEB -- internal HTTP (chat, streaming) --> AI
+  AI <--> MONGO
+  AI <--> QDRANT
+  AI --> OLLAMA
+  AI --> EMB
+```
+
+### 2.1 `apps/web` — Next.js 16 (App Router)
+- UI pages (marketing, dashboard, assignments, assistant, calendar, courses, activity, settings).
+- Route Handlers under `app/api/**` are the only public API.
+- Owns the Google OAuth flow (authorization redirect, callback, token exchange, revocation).
+- Owns the user session (opaque session ID in an HttpOnly cookie, session row in MongoDB).
+- Never calls Google data APIs on a page request. Anything slow is enqueued. One exception: the user's own profile at sign-in.
+- Proxies assistant chat to the AI engine as a stream and adds the user's identity and authorization.
+
+### 2.2 `apps/worker` — Node.js background processor
+- BullMQ queues: `sync`, `analysis`, `documents`, `notifications`, `maintenance`.
+- Job schedulers (BullMQ repeatable jobs) handle periodic Classroom sync per connected account, deadline scans, daily summaries and retention cleanup.
+- Calls Google APIs with decrypted tokens. It refreshes tokens and marks connections `needs_reauth` when a refresh fails.
+- Normalizes provider records, computes content hashes, detects changes and writes source versions.
+- Triggers AI analysis by calling the AI engine with **source content only** (text and file bytes), never tokens.
+- Dead-letter handling: after the retry budget runs out, a job moves to a failed state. It is recorded in `syncRuns`/`agentExecutions` and an integration-failure notification is raised.
+
+**Why Google calls live in TypeScript and not in Python:** one trust zone holds credentials, which keeps decryption keys out of the AI service. An AI service that reads untrusted documents is the component most exposed to prompt injection. It should not have anything to exfiltrate.
+
+### 2.3 `services/ai-engine` — Python FastAPI + LangGraph
+- Internal only. It is not exposed to the internet and is authenticated with a shared service token (mTLS optional later).
+- Document parsing: PyMuPDF (PDF), python-docx (DOCX), plain text. Exported Google Docs arrive as DOCX or PDF bytes from the worker.
+- LangGraph graphs: assignment analysis, validation, planning, and assistant (RAG). See [agent-workflows.md](agent-workflows.md) (Phase 6).
+- Checkpointer: `langgraph-checkpoint-mongodb`, so workflow state survives restarts in the same MongoDB.
+- Model provider interface: `ollama` (default), with `openai_compatible` as an option. Further providers can be added behind the same protocol. Only structured-output-capable calls are used for extraction.
+- Embeddings: Sentence Transformers, in process, model configurable.
+- Vector store interface: Qdrant implementation first (see §5).
+
+### 2.4 Data stores
+- **MongoDB** holds the system of record, LangGraph checkpoints and the audit log. See [database.md](database.md).
+- **Redis** holds BullMQ queues and rate-limit counters. It is not a source of truth: losing Redis loses only in-flight jobs, and schedulers re-create them.
+- **Qdrant** holds embeddings of course materials. It can be rebuilt from `documents` plus chunk records in MongoDB.
+
+## 3. Key flows
+
+### 3.1 Sign-in and Classroom connection
+1. `GET /api/auth/google` creates `state`, a PKCE `code_verifier` and a `nonce`. They are stored in `oauthStates` (TTL 10 min), bound to a pre-auth cookie, and the user is redirected to Google.
+2. `GET /api/auth/google/callback` validates `state` (single use), exchanges the code with the PKCE verifier, verifies the ID token (`aud`, `iss`, `nonce`, `exp`), upserts `users` and `connectedAccounts` (tokens encrypted) and creates a session.
+3. It records the scopes **actually granted**, which Google returns in the token response. The user can untick boxes on the consent screen, so the UI shows the true permission state.
+4. It enqueues the initial `sync:account` job.
+
+Gmail and Drive file access use **incremental authorization**: separate consent, triggered only when the user enables the feature.
+
+### 3.2 Synchronization (periodic)
+```
+scheduler ──► sync:account(userId)
+                ├─ courses.list (studentId=me, courseStates=ACTIVE)
+                ├─ for each course: courseWork.list, courseWorkMaterials.list, announcements.list,
+                │                   studentSubmissions.list (userId=me)
+                ├─ normalize ► hash ► compare with latest sourceVersion
+                │     new        → insert assignment + sourceVersion, emit "assignment.detected"
+                │     changed    → insert sourceVersion, diff fields, emit "assignment.updated"/"deadline.changed"
+                │     missing    → mark source "unavailable" (never hard-delete), emit "assignment.unavailable"
+                └─ for detected/changed → enqueue analysis:assignment(assignmentId, sourceVersionId)
+```
+- Idempotency: `jobId = sync:{accountId}:{windowStart}`, so one sync runs per account per window. Analysis jobs are keyed by `sourceVersionId`, so the same content is never analyzed twice.
+- Change detection uses Classroom `updateTime` and a SHA-256 hash of the normalized payload. Both are kept because `updateTime` alone does not cover attachment changes.
+
+### 3.3 Assignment analysis (summary; detail in Phase 5/6)
+`retrieve source → fetch accessible attachments → parse → LLM extraction (structured, quote-backed) → deterministic validation → persist → plan tasks → notify`
+
+The LLM must return, for every field, an exact quote from the source. The **validator** is deterministic code. It checks that each quote exists verbatim (after whitespace normalization) in the referenced source text and records the character offsets. A field whose quote cannot be found is rejected and stored as `unverified`. It is never silently kept.
+
+### 3.4 Assistant (RAG)
+`question → embed → Qdrant top-k (filtered by userId + courseId) → relevance threshold → answer grounded in passages with [n] citations → citation check (every [n] maps to a retrieved chunk) → stream`
+
+If nothing passes the threshold, the answer says so. A general explanation can follow only if the user requests it, and it is rendered in a visually distinct "General knowledge, not from your course materials" block.
+
+## 4. Provider abstraction (future LMS support)
+
+```ts
+interface SourceProvider {
+  id: "google_classroom" | "gmail" | /* future */ "moodle" | "canvas";
+  listCourses(ctx): AsyncIterable<NormalizedCourse>;
+  listCoursework(ctx, courseRef): AsyncIterable<NormalizedCoursework>;
+  listMaterials(ctx, courseRef): AsyncIterable<NormalizedMaterial>;
+  listAnnouncements(ctx, courseRef): AsyncIterable<NormalizedAnnouncement>;
+  fetchAttachment(ctx, ref): Promise<FetchedFile | AttachmentUnavailable>;
+}
+```
+Everything downstream (hashing, versioning, analysis, UI) consumes the normalized types in `packages/shared-types`. Every normalized record carries `raw`, the provider payload stored verbatim, so no information is lost in normalization.
+
+## 5. Technology decisions
+
+Versions are verified on 2026-11-30 and pinned by lockfiles in Phase 1. Exact patch versions are chosen at install time from the registries.
+
+| Area | Choice | Notes / verification |
+|---|---|---|
+| Runtime (TS) | Node.js 26 LTS | 26.13.1 installed locally. Node 26 entered LTS in Oct 2026 per the Node release schedule. |
+| Web | Next.js 16.4.6, React 19.3 | Installed from npm `latest` on 2026-11-30. |
+| TypeScript | 5.9.3 | Not 7.0 (the native compiler). The Next template pins ^5, and typescript-eslint requires <6.1. |
+| Lint | ESLint 9.39.5, eslint-config-next, typescript-eslint | ESLint 10 is blocked by eslint-config-next's plugin peer ranges. |
+| Styling/UI | Tailwind CSS 4, shadcn/ui (Radix), Lucide, Motion | |
+| Forms/validation | React Hook Form + Zod | Zod schemas are shared via `packages/validation`. |
+| Data fetching | TanStack Query | Client-side cache for dashboard and lists. |
+| DB driver | Official `mongodb` Node driver + Zod-typed repository layer | Avoids an ODM. It gives explicit queries and JSON-Schema validators in the DB. |
+| Queues | BullMQ 6.7.10, ioredis 6.1, Redis 8.12 | BullMQ needs Redis ≥ 6.2 and `maxmemory-policy noeviction` (set in compose). Redis 8.12 with BullMQ 6 stays *unverified until Docker runs*. |
+| Monorepo | **npm workspaces** | It needs nothing beyond the installed Node/npm. pnpm is not installed, and corepack is no longer bundled with recent Node. Turborepo is not added until build times justify it. |
+| Auth | Custom OAuth 2.0 + OIDC using `google-auth-library`, DB sessions | It needs fine control over incremental scopes, recorded granted scopes, encrypted token storage and revocation. Fewer moving parts than a general auth framework. |
+| AI service | Python **3.13** (official signed build), FastAPI 0.165, Pydantic 2.14, uv 0.13 lockfile. LangGraph and `langgraph-checkpoint-mongodb` arrive in Phase 6. | PyTorch has no Windows wheels for 3.15. The uv-managed (unsigned) Python is blocked by Smart App Control on the dev machine (see README). |
+| LLM | Ollama (local), provider-agnostic interface | Model chosen in Phase 5 by evaluation, not by preference. |
+| Embeddings | Sentence Transformers, default candidate `BAAI/bge-small-en-v1.5` (384-d) | Chosen by retrieval evaluation in Phase 7. Configurable. |
+| Vector store | **Qdrant** (Docker, local) behind `VectorStore` interface | Free, local, payload filtering by `userId`/`courseId`. MongoDB Community vector search was considered. Its self-managed availability and maturity are *unverified*, and the interface allows switching. |
+| Docs parsing | PyMuPDF, python-docx | PyMuPDF is AGPL-licensed. That is acceptable for a portfolio/open-source project and is flagged in the risk register for commercial use. |
+| Tests | Vitest, React Testing Library, Playwright, Pytest, Ruff, mypy/pyright, `tsc --noEmit` | |
+| Infra | Docker + Docker Compose, GitHub Actions | Docker is **not installed** on this machine, which is a user action (see roadmap). |
+
+## 6. Trust boundaries
+
+1. **Browser ↔ web:** a session cookie authenticates every request. Every API handler resolves `userId` from the session and scopes every query by it.
+2. **web/worker ↔ AI engine:** a private network and a service token. The AI engine trusts the caller-supplied `userId` only because callers are internal and authenticated. It never accepts requests from browsers.
+3. **Untrusted content:** all Classroom text, attachments, emails and uploads. These are passed to the LLM inside clearly delimited data sections. Agent tools are allowlisted and read-only by default. See [security.md](security.md).
+
+## 7. Deterministic vs. LLM responsibilities
+
+| Deterministic code | LLM |
+|---|---|
+| OAuth, sessions, permissions, scopes | — |
+| Scheduling, sync, hashing, diffing, dedupe | — |
+| Due dates taken from Classroom structured fields | Spotting *textual* date mentions (always quote-backed, then parsed deterministically) |
+| Evidence-span verification | Proposing requirements and quotes |
+| Notification creation and dedupe | Wording of summaries |
+| Approval gates | Explaining, drafting, tutoring |
+
+The LLM never decides whether an action is authorized.
+
+## 8. Deployment topology (summary)
+
+Local: `docker compose up` runs MongoDB, Redis, Qdrant, Ollama, ai-engine, worker and web. Production options and constraints are in [deployment.md](deployment.md) (Phase 11). Free tiers may be used but are not assumed to be permanent.

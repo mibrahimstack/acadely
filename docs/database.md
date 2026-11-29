@@ -1,0 +1,163 @@
+# Acadely — Database Design (MongoDB)
+
+Status: **Phase 0 design**. The JSON-Schema validators, indexes and repository code arrive in Phase 1 (`packages/database`).
+
+## Conventions
+- `_id`: `ObjectId`. Foreign keys are `ObjectId` fields named `<entity>Id`.
+- **Every user-owned document has `userId`.** Every repository method takes `userId` as a required argument and adds it to the filter. No method queries user data without it. This is the data-isolation rule.
+- Timestamps are BSON `Date` (UTC instants). A calendar date without a time is stored as a string `YYYY-MM-DD` in a field explicitly named `...Date`, never as a `Date`, so no time is invented.
+- Collections use `$jsonSchema` validators with `validationLevel: "strict"` and `validationAction: "error"`.
+- Enums are lowercase snake_case strings.
+- Pagination is cursor-based on `(sortKey, _id)`. Skip/limit is not used for large lists.
+
+## Collections
+
+The collections from the project brief are kept. The **additional** collections marked ➕ are needed to meet requirements the brief states elsewhere: sessions, OAuth state, versioning, conflicts, approvals, chat history and sync history.
+
+### users
+| Field | Type | Notes |
+|---|---|---|
+| name, email, profileImage | string | From the Google ID token. `email` is unique. |
+| timezone | string (IANA) | Defaults to the browser-reported zone on first login and can be edited. Never guessed server-side. |
+| preferences | object | `{ notifications: {...}, ai: { provider, model }, demoMode: false, theme }` |
+| createdAt, updatedAt | Date | |
+| deletedAt | Date? | Soft-delete marker while the secure-deletion job runs. |
+
+Indexes: `{ email: 1 }` unique.
+
+### ➕ sessions
+`userId`, `sessionHash` (SHA-256 of the cookie value; the raw value is never stored), `createdAt`, `expiresAt`, `lastSeenAt`, `userAgent` (truncated).
+Indexes: `{ sessionHash: 1 }` unique; `{ expiresAt: 1 }` TTL.
+
+### ➕ oauthStates
+`stateHash`, `codeVerifierEnc`, `nonce`, `purpose` (`signin` | `connect_gmail` | `connect_drive`), `userId?`, `createdAt`.
+Indexes: `{ stateHash: 1 }` unique; `{ createdAt: 1 }` TTL 600 s. Each state is deleted the first time it is used (single use).
+
+### connectedAccounts
+| Field | Type | Notes |
+|---|---|---|
+| userId | ObjectId | |
+| provider | `google` | Future values: `moodle`, `canvas` |
+| providerAccountId | string | Google `sub` |
+| encryptedAccessToken, encryptedRefreshToken | object `{ v, iv, tag, ct }` | AES-256-GCM with key version `v`. **Never projected into API responses.** |
+| grantedScopes | string[] | The scopes **actually granted**, as returned by Google |
+| expiresAt | Date | Access-token expiry |
+| connectionStatus | `active` \| `needs_reauth` \| `revoked` \| `error` | |
+| features | `{ classroom: bool, gmail: bool, drive: bool }` | Derived from grantedScopes |
+| lastErrorCategory | string? | Sanitized category only |
+
+Indexes: `{ provider: 1, providerAccountId: 1 }` unique; `{ userId: 1 }`.
+
+### courses
+`userId`, `connectedAccountId`, `provider`, `providerCourseId`, `name`, `section`, `description`, `teacherInformation` (`[{ name, providerUserId }]`, only when the API returns it), `sourceUrl` (Classroom `alternateLink`), `courseState`, `raw`, `lastSyncedAt`, `sourceStatus` (`available` \| `unavailable`).
+Indexes: `{ userId: 1, provider: 1, providerCourseId: 1 }` unique.
+
+### assignments
+| Field | Type | Notes |
+|---|---|---|
+| userId, courseId | ObjectId | |
+| provider, providerAssignmentId | string | Classroom `courseWork.id` |
+| sourceType | `coursework` \| `announcement` \| `email` \| `manual` | |
+| title | string | Copied verbatim from source |
+| originalDescription | string? | Verbatim. **Never overwritten by AI output.** |
+| due | object? | `{ date: "YYYY-MM-DD", time: "HH:MM:SS"?, timezone: "UTC", instant: Date?, origin: "classroom_structured" \| "text_extracted" \| "student_provided" }`. `null` when the source has no due date. |
+| sourceMetadata | object | `{ sourceUrl, providerUpdateTime, providerCreateTime, workType, maxPoints, state }` |
+| sourceVersion | int | Increments when the content hash changes |
+| currentSourceVersionId | ObjectId | → sourceVersions |
+| status | `not_started` \| `in_progress` \| `completed_by_student` \| `turned_in` \| `returned` | Student or submission status. `turned_in`/`returned` come only from Classroom `studentSubmissions`. |
+| verificationStatus | `pending` \| `analyzed` \| `needs_clarification` \| `conflict` \| `validation_failed` | |
+| sourceStatus | `available` \| `unavailable` | Coursework missing from Classroom is marked `unavailable`, not deleted. |
+| createdAt, updatedAt | Date | |
+
+Indexes: `{ userId: 1, provider: 1, providerAssignmentId: 1 }` unique (dedupe); `{ userId: 1, "due.instant": 1 }`; `{ userId: 1, courseId: 1, status: 1 }`; text index on `title`.
+
+> **Classroom due-time note (verified 2026-11-30, `CourseWork` reference):** `dueDate` and `dueTime` are in UTC. The documentation states that when `dueTime` is unset on work that has a `dueDate`, it is set to 23:59. We store exactly what the API returns and render it converted to the user's timezone with the UTC original available. We never synthesize a time ourselves.
+
+### ➕ sourceVersions
+Immutable snapshot of every distinct source payload: `userId`, `entityType`, `entityId`, `version`, `contentHash` (SHA-256 of canonical JSON), `raw`, `retrievedAt`, `providerUpdateTime`, `diff` (field-level, versus the previous version).
+Indexes: `{ entityId: 1, version: 1 }` unique; `{ entityId: 1, contentHash: 1 }`.
+
+### assignmentRequirements
+`assignmentId`, `userId`, `analysisId`, `requirementText` (normalized wording), `requirementType` (`deliverable` \| `format` \| `constraint` \| `grading_criterion` \| `deadline` \| `language` \| `resource` \| `other`), `sourceEvidenceId`, `extractionMethod` (`structured_field` \| `llm_quoted` \| `student_clarification`), `verificationStatus` (`verified` \| `unverified` \| `rejected` \| `needs_clarification`), `isOptionalSuggestion: false`.
+Indexes: `{ assignmentId: 1, analysisId: 1 }`.
+
+### sourceEvidence
+| Field | Notes |
+|---|---|
+| userId, sourceType (`coursework_description` \| `attachment` \| `announcement` \| `email` \| `material` \| `student_clarification`), sourceId | |
+| sourceVersionId | Which immutable snapshot this span belongs to |
+| sourceUrl | |
+| originalText | **The exact quoted span** |
+| charStart, charEnd | Offsets into the stored extracted text of that source version |
+| pageNumber, section | When the parser provides them |
+| retrievedAt, contentHash | Hash of the full source text the offsets refer to |
+
+Indexes: `{ userId: 1, sourceId: 1 }`.
+
+### ➕ assignmentAnalyses
+One per analysis run: `assignmentId`, `userId`, `sourceVersionId`, `model` (`provider/model@digest`), `promptVersion`, `fields` (each `{ value, evidenceIds[], extractionMethod, validationStatus }`), `ambiguities[]`, `missingFields[]`, `validation` (`{ passed, checks: [{ name, status, detail }] }`), `createdAt`.
+
+### ➕ conflicts
+`userId`, `assignmentId`, `field`, `candidates` (`[{ value, evidenceId, sourceType }]`), `status` (`open` \| `resolved`), `resolution` (`{ chosenCandidate | customValue, resolvedBy: "student", resolvedAt }`).
+
+### agentTasks
+`userId`, `assignmentId`, `title`, `description`, `dependencies` (task ids), `status` (`todo` \| `in_progress` \| `done` \| `skipped`), `taskType` (`required` — derived from verified requirements, or `suggestion` — labeled optional), `generatedBy` (`agent` \| `student`), `evidenceReferences`, `estimate` (`{ minutes, label: "AI estimate" }`?), `planVersion`, `createdAt`, `updatedAt`, `completedAt`.
+Indexes: `{ userId: 1, assignmentId: 1, status: 1 }`.
+
+### documents
+`userId`, `assignmentId?`, `courseId?`, `origin` (`classroom_attachment` \| `upload` \| `drive_picker`), `providerFileId?`, `fileName`, `fileType` (verified MIME type), `sizeBytes`, `sha256`, `storageLocation` (local disk/object-store key; never public), `extractedText`, `pages` (`[{ page, charStart, charEnd }]`), `processingStatus` (`pending` \| `processed` \| `unsupported` \| `inaccessible` \| `failed`), `processingError?`, `version`, `embeddedAt?`.
+Indexes: `{ userId: 1, assignmentId: 1 }`; `{ userId: 1, sha256: 1 }`.
+
+### ➕ documentChunks
+`userId`, `documentId`, `courseId`, `chunkIndex`, `text`, `charStart`, `charEnd`, `page?`, `section?`, `embeddingModel`, `vectorId`. This is the source of truth for rebuilding Qdrant.
+
+### notifications
+`userId`, `type`, `title`, `message`, `relatedEntityId`, `idempotencyKey`, `channels` (`[{ channel, status, sentAt }]`), `readAt`, `createdAt`.
+Indexes: `{ userId: 1, idempotencyKey: 1 }` unique (duplicate prevention); `{ userId: 1, readAt: 1, createdAt: -1 }`.
+Example key: `deadline_reminder:{assignmentId}:{dueInstantISO}:{offset}`. The key includes the due instant, so a deadline change produces a new reminder rather than suppressing it.
+
+### agentExecutions
+`userId`, `workflowId` (graph name), `threadId` (LangGraph thread), `assignmentId?`, `trigger` (`sync` \| `student` \| `schedule`), `currentNode`, `executionStatus` (`queued` \| `running` \| `interrupted` \| `succeeded` \| `failed` \| `cancelled`), `checkpointId`, `attempt`, `steps` (`[{ node, status, startedAt, endedAt, summary }]`), `startedAt`, `completedAt`, `errorInformation` (sanitized).
+Indexes: `{ userId: 1, startedAt: -1 }`; `{ threadId: 1 }`.
+
+### ➕ approvalRequests
+`userId`, `executionId`, `action` (`send_email` \| `submit_assignment` \| … none are executable in v1), `payloadPreview`, `status` (`pending` \| `approved` \| `rejected` \| `expired`), `decidedAt`.
+
+### ➕ syncRuns
+`userId`, `connectedAccountId`, `provider`, `startedAt`, `finishedAt`, `status`, `counts` (`{ courses, created, updated, unavailable, unchanged }`), `errorCategory?`. TTL 90 days.
+
+### ➕ conversations / messages
+`conversations`: `userId`, `courseId?`, `assignmentId?`, `title`, `createdAt`.
+`messages`: `conversationId`, `userId`, `role`, `content`, `segments` (`[{ kind: "grounded" | "general" | "unverified", text, citations: [{ chunkId, documentId, page }] }]`), `feedback?`, `createdAt`.
+
+### auditLogs
+`userId`, `action`, `actor` (`student` \| `agent` \| `system`), `relatedEntityId`, `timestamp`, `metadata` (never tokens, never email bodies).
+Indexes: `{ userId: 1, timestamp: -1 }`. Retention: 1 year (TTL).
+
+### LangGraph checkpoints
+Managed by `langgraph-checkpoint-mongodb` in its own collections (`checkpoints`, `checkpoint_writes`, the package defaults, confirmed at install). Every graph state stores `userId`. Deleting a user deletes their threads.
+
+## Relationships
+```mermaid
+erDiagram
+  users ||--o{ connectedAccounts : has
+  users ||--o{ courses : has
+  courses ||--o{ assignments : contains
+  assignments ||--o{ sourceVersions : "versioned by"
+  assignments ||--o{ assignmentAnalyses : "analyzed in"
+  assignmentAnalyses ||--o{ assignmentRequirements : yields
+  assignmentRequirements }o--|| sourceEvidence : "backed by"
+  assignments ||--o{ agentTasks : "planned into"
+  assignments ||--o{ documents : attaches
+  documents ||--o{ documentChunks : "split into"
+  assignments ||--o{ conflicts : "may have"
+  users ||--o{ agentExecutions : runs
+  agentExecutions ||--o{ approvalRequests : "may request"
+  users ||--o{ notifications : receives
+  users ||--o{ auditLogs : "recorded in"
+```
+
+## Retention and deletion
+- **Account deletion** runs in this order: revoke Google tokens, delete Qdrant vectors by `userId` filter, delete stored files, delete all collections by `userId` (including LangGraph threads), then delete `users`. A deletion audit record without personal data is kept.
+- **Disconnect Google** revokes the token, deletes the encrypted tokens and sets `connectionStatus: "revoked"`. Academic data is kept until the user deletes it, and the UI says so.
+- **Data export:** a JSON bundle of all user-owned collections, excluding token material.

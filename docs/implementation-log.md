@@ -1,0 +1,57 @@
+# Implementation Log
+
+## 2026-11-30 — Phase 0: Research & architecture
+**Done**
+- Inspected the environment: empty project directory. Node 26.13.1, npm 11.20.0, git 2.56.1 and Python 3.15.2 are present. Docker, uv, MongoDB, Redis and Ollama are absent.
+- Verified Classroom method scopes from the official REST reference (courses.list, courseWork.list, studentSubmissions.list, announcements.list, courseWorkMaterials.list, registrations.create).
+- Confirmed from Google docs that the Gmail `gmail.readonly` scope is restricted (verification plus security assessment when data is stored on servers).
+- Confirmed the Next.js 16.3 GA release and Node 26's move to LTS (Oct 2026), and checked PyTorch wheel availability (no Windows 3.15 wheels).
+- Wrote architecture.md, database.md, google-integration.md, api-reference.md, security.md, roadmap.md (with the risk register) and README.md.
+
+**Decisions**
+- npm workspaces instead of pnpm, because it needs no extra tooling.
+- Python 3.13 pinned via uv, for wheel availability.
+- Qdrant for vectors behind an interface.
+- Google API calls only in the TypeScript zone. The AI engine never holds credentials.
+- Drive attachments via `drive.file` + Picker rather than restricted `drive.readonly`.
+- Custom OAuth/OIDC with DB sessions.
+- Monorepo root is the project directory itself (`D:\Acadely`), not a nested `academic-agent/` folder.
+
+**Not done / not verified**
+- No code, no dependencies installed, nothing run.
+- Exact package patch versions are to be resolved at install time (Phase 1).
+- Redis 8 + BullMQ compatibility, `drive.file` access to teacher-owned attachments, and MongoDB self-managed vector search are all unverified.
+- agent-workflows.md, testing.md and deployment.md are scheduled for Phases 6, 10 and 11.
+
+## 2026-11-30 — Phase 1: Project initialization
+**Done**
+- git repository (`main`). npm workspaces monorepo: `apps/web`, `apps/worker`, `packages/{config,database,queue,shared-types,validation}`.
+- `apps/web`: create-next-app 16.4.6 (App Router, Turbopack, Tailwind 4.3, Cache Components on), shadcn/ui 4.23 (`radix-nova` style, Radix base), next-themes and TanStack Query providers, security headers, `GET /api/health` (Mongo, Redis and AI-engine checks; 503 when anything is down, including invalid config).
+- `apps/worker`: BullMQ 6.7 maintenance queue with an idempotent heartbeat job scheduler, health server on :4100, throttled structured logging with redaction, graceful shutdown.
+- `packages/database`: collection catalogue for all 22 collections in docs/database.md, baseline `$jsonSchema` validators (required fields, ObjectId `userId`), all indexes including TTL and unique dedupe indexes, and an idempotent `npm run db:init`.
+- `services/ai-engine`: FastAPI 0.165 / Pydantic 2.14 on Python 3.13, uv-locked. Public `/v1/health`; every other route sits behind a constant-time service-token check; structlog JSON with key redaction.
+- Docker Compose (Mongo 8.0.38, Redis 8.12.0 with `noeviction` + AOF, Qdrant 1.20.2 unprivileged, Ollama 0.40.19 behind the `llm` profile; app services behind the `app` profile; data ports bound to 127.0.0.1). Dockerfiles for web (standalone), worker and ai-engine.
+- `.env.example`, `.editorconfig`, `.gitattributes`, Prettier, ESLint (flat config), GitHub Actions CI (TS, Python and Mongo integration jobs).
+- Checks run and passing: Prettier, ESLint, typecheck in 6 TS workspaces, 20 Vitest tests (3 integration tests skipped without Mongo), web production build, ruff, mypy strict and 5 pytest tests. Manual endpoint verification is in docs/testing.md.
+
+**Decisions and deviations (with reasons)**
+- **TypeScript 5.9.3, not 7.0.** npm `latest` is TypeScript 7.0, the native compiler. The create-next-app 16.4.6 template pins `^5`, and typescript-eslint 8.74 supports `<6.1`.
+- **ESLint 9.39.5**, although ESLint 9 is marked end-of-support. ESLint 10 is blocked because eslint-config-next depends on eslint-plugin-react, -import and -jsx-a11y, none of which declare ESLint 10 support yet. Revisit when they do.
+- **MongoDB 8.0** rather than the newer 9.0 major, for maturity and ecosystem compatibility. Revisit before deployment.
+- **Added `packages/queue`** (not in the brief's structure), so web and worker share queue names and retry policy without duplication.
+- **Root `.env` loading** through `infrastructure/scripts/with-root-env.mjs`, which wraps the dev scripts. Two alternatives were tried and failed: `@next/env`'s `loadEnvConfig` caches its first load, and Next rejects `--env-file` when it forwards it through `NODE_OPTIONS` to build workers.
+- **`NODE_ENV` is not set in `.env`.** Next and Docker set it, and setting it there produced a non-standard NODE_ENV during `next build`.
+- **Next `output: "standalone"`** only when `NEXT_OUTPUT=standalone` (Docker build), because `next start` doesn't support standalone output.
+- **Heavy AI dependencies** (LangGraph, Sentence Transformers/PyTorch, PyMuPDF) are deferred to the phases that use them, to keep Phase 1 lean.
+- Empty subfolders from the brief (worker `queues/jobs/workers`, ai-engine `agents/graphs/...`) are created when they get code.
+
+**Problems hit and fixed**
+- **Windows Smart App Control** blocked uv's venv launcher and the unsigned python-build-standalone `_ctypes.pyd`. Fix: official signed Python 3.13.17 via `py install 3.13`, a venv made with stdlib `venv`, and tools run as `python -m`. mypy uses its pure-Python build.
+- **RTL tests leaked DOM** between tests (Vitest globals off). Fixed with an explicit `cleanup` in `test/setup.ts`.
+- **`/api/health` returned 500** when env loading failed. It now returns 503 with `config: down` and logs variable names only.
+- **The worker was silent and unreachable without Redis**, because health started after a blocking call. Health now starts first and errors are throttled.
+- `uv init` wrote a name and email from the global git config into `pyproject.toml`. They were removed, since they aren't needed.
+
+**Not done / not verified**
+- **Docker is not installed on the dev machine.** Not yet run: `docker compose up`, `npm run db:init`, the Mongo integration tests, image builds, and the all-`ok` health state. The CI integration job covers them once pushed.
+- Nothing is committed yet.

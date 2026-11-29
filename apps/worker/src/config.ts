@@ -1,0 +1,18 @@
+import { serverEnvSchema, EnvValidationError } from "@acadely/validation";
+import { z } from "zod";
+
+const workerEnvSchema = serverEnvSchema.extend({
+  WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(4100),
+  /** How often the maintenance heartbeat job runs; proves the scheduler → queue → worker path works. */
+  WORKER_HEARTBEAT_MS: z.coerce.number().int().min(5_000).default(60_000),
+});
+
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+export function loadWorkerEnv(source: Record<string, string | undefined> = process.env): WorkerEnv {
+  const result = workerEnvSchema.safeParse(source);
+  if (!result.success) {
+    throw new EnvValidationError([...new Set(result.error.issues.map((i) => String(i.path[0])))]);
+  }
+  return result.data;
+}

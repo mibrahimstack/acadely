@@ -1,0 +1,122 @@
+# Acadely local development stack.
+#
+#   Infrastructure only (run web/worker/ai-engine natively with hot reload):
+#     docker compose up -d
+#   Full stack in containers:
+#     docker compose --profile app up --build
+#   Local LLM (large image; needed from Phase 5):
+#     docker compose --profile llm up -d ollama
+#
+# Data-store ports bind to 127.0.0.1 only. These services have no auth in local
+# dev and must never be exposed on a network interface.
+
+name: acadely
+
+services:
+  mongo:
+    image: mongo:8.0.38-noble
+    restart: unless-stopped
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.12.0-trixie
+    restart: unless-stopped
+    # BullMQ requires noeviction: evicting queue keys would silently lose jobs.
+    # AOF persistence keeps queued jobs across container restarts.
+    command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.2-unprivileged
+    restart: unless-stopped
+    ports: ["127.0.0.1:6333:6333"]
+    volumes: [qdrant-data:/qdrant/storage]
+
+  ollama:
+    image: ollama/ollama:0.40.19
+    profiles: ["llm"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: [ollama-data:/root/.ollama]
+
+  ai-engine:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/ai-engine.Dockerfile
+    env_file: [.env]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+    depends_on:
+      mongo: { condition: service_healthy }
+    expose: ["8000"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/v1/health').status==200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    env_file: [.env]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379
+      AI_ENGINE_URL: http://ai-engine:8000
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    env_file: [.env]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379
+      AI_ENGINE_URL: http://ai-engine:8000
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  mongo-data:
+  redis-data:
+  qdrant-data:
+  ollama-data:
