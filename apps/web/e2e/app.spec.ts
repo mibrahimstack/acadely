@@ -124,6 +124,8 @@ test.describe("signed in", () => {
 
   test("deleting the account removes it and signs out", async ({ page, context }) => {
     const s = await seedStudent(context);
+    // Registered for cleanup too, so a failure before deletion can't leave test data behind.
+    seeded.push(s);
     await page.goto("/app/settings");
     await page.getByRole("button", { name: "Delete account" }).click();
     const confirm = page.getByRole("button", { name: "Delete permanently" });

@@ -1,6 +1,6 @@
 # Acadely — Google Integration
 
-Status: **Phase 3: sign-in and course sync implemented and tested with a fake Google; not yet verified against real Google** (needs the OAuth client from §4). Scope requirements were read from the official Google Classroom REST reference on **2026-11-30** and must be re-checked before the consent screen is submitted for verification.
+Status: **Phase 3: implemented and verified against real Google on 2026-11-30** (university Google Workspace account, External app in Testing mode). Scope requirements were read from the official Google Classroom REST reference on **2026-11-30** and must be re-checked before the consent screen is submitted for verification.
 
 ## 1. OAuth 2.0 flow (implemented)
 Code: `packages/google/src/oauth.ts` (Google calls), `apps/web/lib/server/auth-service.ts` (flow), `apps/web/app/api/auth/**` (routes).
@@ -13,9 +13,14 @@ Code: `packages/google/src/oauth.ts` (Google calls), `apps/web/lib/server/auth-s
 
 **Refusals:** an email already linked to a *different* Google account (`sub`) is refused (`account_conflict`) rather than linked by email, which would allow account takeover.
 
-**Verified only with a fake Google so far:**
-- **PKCE:** Google advertises `S256` in its discovery document, but the web-server guide doesn't document it for confidential clients.
-- **Testing-mode refresh-token lifetime:** Google's docs read in Phase 3 don't state it (commonly reported as 7 days for External apps in Testing). Either way, an expired grant leads to `invalid_grant` → `needs_reauth` and a "Reconnect" banner.
+**Verified with real Google (2026-11-30):**
+- Sign-in completed with state, PKCE `S256` and nonce, so **Google accepts PKCE** for this confidential web client.
+- A refresh token was issued on first consent, and tokens were stored encrypted (checked: no plaintext token in MongoDB).
+- The ID token carried `hd` (school account), which is stored as `hostedDomain`.
+- Course sync on sign-in listed **34 active courses in 1.9 s**, all with `alternateLink`.
+- **Scope alias:** after `classroom.coursework.me.readonly` was requested and granted, Google's token response returned **`classroom.student-submissions.me.readonly`** (the older name) instead. `classroomCapabilities()` treats it as equivalent; the regression test uses the exact scope string Google returned.
+
+**Still unverified:** the refresh-token lifetime in Testing mode (commonly reported as 7 days for External apps). When it expires, sync gets `invalid_grant`, the account becomes `needs_reauth`, and the dashboard shows "Reconnect".
 
 ## 1a. Course sync (implemented)
 `apps/worker/src/processors/course-sync.ts`, queue `sync`, job `sync-courses`. Triggered on sign-in and by "Sync now". Deduplicated per user per minute.

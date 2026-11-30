@@ -30,6 +30,19 @@ describe("scopes", () => {
     }
   });
 
+  it("accepts the alias name Google returns for the coursework scope (seen in a real sign-in)", () => {
+    // Exactly the scope string Google returned on 2026-11-30 after all 7 scopes were granted.
+    const granted = parseGrantedScopes(
+      "https://www.googleapis.com/auth/classroom.announcements.readonly https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly https://www.googleapis.com/auth/classroom.student-submissions.me.readonly https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile openid",
+    );
+    expect(classroomCapabilities(granted)).toEqual({
+      courses: true,
+      coursework: true,
+      materials: true,
+      announcements: true,
+    });
+  });
+
   it("derives capabilities from what was actually granted", () => {
     const granted = parseGrantedScopes(
       `openid ${CLASSROOM_SCOPES.courses}  ${CLASSROOM_SCOPES.coursework} openid`,

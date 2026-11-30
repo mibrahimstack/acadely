@@ -102,3 +102,9 @@
 - **Real Google sign-in has not run.** It needs the OAuth client from docs/google-integration.md §4. PKCE acceptance by Google for confidential clients, and refresh-token lifetime in Testing mode, are confirmed only by that run.
 - Assignment, coursework, announcement and material sync is Phase 4. `listCourseWork` exists and is unit-tested but unused.
 - Scheduled (periodic) sync is Phase 4. Today sync runs on sign-in and on demand.
+
+### 2026-11-30 — Phase 3 verified with real Google
+- First real sign-in (university Workspace account, app in Testing mode): account connected and active, refresh token stored encrypted, 34 courses synced on sign-in in 1.9 s. Audit trail correct. PKCE accepted by Google.
+- **Fixed:** Google returned `classroom.student-submissions.me.readonly` for the granted coursework scope, so Acadely showed coursework as "not granted" and would have blocked Phase 4. It's now treated as an alias, with a regression test using the real scope string.
+- **Fixed:** an E2E deletion test could leave its fixture user behind on failure; it's now registered for cleanup. The leaked fixture data was removed from the local database.
+- Setup lessons for the README: Google Cloud needs a personal account ("No organization") when the school account can't create projects; the school account goes in **Test users**. On Windows, answer **Y** to "Terminate batch job", and run web and worker in separate windows.

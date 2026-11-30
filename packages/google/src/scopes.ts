@@ -27,6 +27,16 @@ export function parseGrantedScopes(scope: string | null | undefined): string[] {
 }
 
 /**
+ * Equivalent scope names Google may return instead of the one requested.
+ * Observed in the first real sign-in (2026-11-30): requesting `classroom.coursework.me.readonly`
+ * and granting it returned `classroom.student-submissions.me.readonly` (its older name) in
+ * the token response's `scope` field. Both grant the same access.
+ */
+const SCOPE_ALIASES: Partial<Record<ClassroomCapability, readonly string[]>> = {
+  coursework: [`${P}classroom.student-submissions.me.readonly`],
+};
+
+/**
  * Which Classroom features the student actually granted. Users can untick scopes on the
  * consent screen (granular consent), so this is computed from what Google returned,
  * never from what was requested.
@@ -35,10 +45,12 @@ export function classroomCapabilities(
   granted: readonly string[],
 ): Record<ClassroomCapability, boolean> {
   const set = new Set(granted);
+  const has = (cap: ClassroomCapability) =>
+    set.has(CLASSROOM_SCOPES[cap]) || (SCOPE_ALIASES[cap] ?? []).some((alias) => set.has(alias));
   return {
-    courses: set.has(CLASSROOM_SCOPES.courses),
-    coursework: set.has(CLASSROOM_SCOPES.coursework),
-    materials: set.has(CLASSROOM_SCOPES.materials),
-    announcements: set.has(CLASSROOM_SCOPES.announcements),
+    courses: has("courses"),
+    coursework: has("coursework"),
+    materials: has("materials"),
+    announcements: has("announcements"),
   };
 }

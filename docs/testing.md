@@ -63,7 +63,10 @@ Status: Phase 2. This file grows with each phase. Evaluation datasets and metric
   - Course sync: valid token, refresh before expiry, refresh-and-retry on 401, revoked grant → `needs_reauth` and later jobs skipped, school/permission block, retryable outage, no account.
 - E2E: **67 passed, 1 skipped** (mobile-only test in the desktop project). New: 15 signed-in tests (sessions seeded directly in MongoDB by `e2e/fixtures/seed.ts`; Google is never called) including CSRF rejection, no token material in `/api/auth/session`, settings persistence, sign-out, deletion, and axe on `/app/*`.
 - Found and fixed by tests: callback crash when a different Google account reuses an email; test server origin vs `APP_URL` (CSRF correctly rejected); duplicate sign-in notice; user-menu label not containing its visible initials; destructive button contrast.
-- **Not verified:** a real Google sign-in and Classroom listing (needs the OAuth client), and the CI run of the new jobs.
+- **Real Google (manual, 2026-11-30):** sign-in with a university account succeeded, and the sign-in-triggered sync stored 34 courses (`syncRuns`: succeeded, 1.9 s; `auditLogs`: `auth.signed_in` by student, `sync.courses.completed` by system). Tokens were confirmed encrypted in the database.
+  - Bug found: Google returns the coursework scope under its alias `classroom.student-submissions.me.readonly`. Fixed, with a regression test built from Google's exact response.
+  - Bug found: an E2E fixture user leaked when the deletion test failed mid-run (it wasn't registered for cleanup). Fixed, and the leftover removed.
+- **Not verified:** real-Google revocation (Disconnect) and the CI run of the new jobs.
 
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).
