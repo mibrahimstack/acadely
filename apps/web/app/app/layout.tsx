@@ -31,7 +31,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
     <SidebarProvider>
       <TimezoneCookie />
       <AppSidebar space="app" />
-      <SidebarInset id="main" className="min-w-0">
+      <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
         <Suspense fallback={null}>
           <Banner />
         </Suspense>

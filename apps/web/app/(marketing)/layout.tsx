@@ -40,7 +40,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </header>
-      <main id="main" className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
         {children}
       </main>
       <footer className="border-t">

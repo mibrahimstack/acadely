@@ -29,7 +29,7 @@ export default function DemoLayout({ children }: LayoutProps<"/demo">) {
       <AppSidebar space="demo" />
       {/* SidebarInset renders the page's <main> landmark; min-w-0 stops wide content from
           stretching it past the viewport (flex items default to min-width: auto). */}
-      <SidebarInset id="main" className="min-w-0">
+      <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
         <DemoBanner />
         <header className="bg-background/80 sticky top-0 z-10 flex h-14 items-center gap-2 border-b px-4 backdrop-blur">
           <SidebarTrigger className="-ml-1" />

@@ -33,9 +33,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test("keyboard users can skip to content", async ({ page }) => {
   await page.goto("/demo/dashboard");
+  // Let hydration finish first; a re-render mid-keypress can drop focus (seen on Linux CI).
+  await page.waitForLoadState("networkidle");
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to content" });
   await expect(skip).toBeFocused();
   await skip.press("Enter");
+  // What matters to keyboard and screen-reader users: focus moves to the main content.
+  await expect(page.locator("#main")).toBeFocused();
   await expect(page).toHaveURL(/#main$/);
 });

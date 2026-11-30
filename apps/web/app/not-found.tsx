@@ -6,7 +6,8 @@ export default function NotFound() {
   return (
     <div
       id="main"
-      className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center"
+      tabIndex={-1}
+      className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center outline-none"
     >
       <FileQuestion className="text-muted-foreground size-10" aria-hidden />
       <h1 className="text-xl font-semibold">Page not found</h1>
