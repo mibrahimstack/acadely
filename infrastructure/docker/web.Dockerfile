@@ -14,6 +14,8 @@ RUN npm ci --workspace @acadely/web --include-workspace-root
 
 COPY packages ./packages
 COPY apps/web ./apps/web
+# The package scripts run through this wrapper (it loads a root .env when one exists).
+COPY infrastructure/scripts ./infrastructure/scripts
 ENV NEXT_OUTPUT=standalone
 RUN npm run build -w @acadely/web
 

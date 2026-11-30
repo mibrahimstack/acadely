@@ -28,7 +28,7 @@
 - git repository (`main`). npm workspaces monorepo: `apps/web`, `apps/worker`, `packages/{config,database,queue,shared-types,validation}`.
 - `apps/web`: create-next-app 16.4.6 (App Router, Turbopack, Tailwind 4.3, Cache Components on), shadcn/ui 4.23 (`radix-nova` style, Radix base), next-themes and TanStack Query providers, security headers, `GET /api/health` (Mongo, Redis and AI-engine checks; 503 when anything is down, including invalid config).
 - `apps/worker`: BullMQ 6.7 maintenance queue with an idempotent heartbeat job scheduler, health server on :4100, throttled structured logging with redaction, graceful shutdown.
-- `packages/database`: collection catalogue for all 22 collections in docs/database.md, baseline `$jsonSchema` validators (required fields, ObjectId `userId`), all indexes including TTL and unique dedupe indexes, and an idempotent `npm run db:init`.
+- `packages/database`: collection catalogue for all 21 collections in docs/database.md, baseline `$jsonSchema` validators (required fields, ObjectId `userId`), all indexes including TTL and unique dedupe indexes, and an idempotent `npm run db:init`.
 - `services/ai-engine`: FastAPI 0.165 / Pydantic 2.14 on Python 3.13, uv-locked. Public `/v1/health`; every other route sits behind a constant-time service-token check; structlog JSON with key redaction.
 - Docker Compose (Mongo 8.0.38, Redis 8.12.0 with `noeviction` + AOF, Qdrant 1.20.2 unprivileged, Ollama 0.40.19 behind the `llm` profile; app services behind the `app` profile; data ports bound to 127.0.0.1). Dockerfiles for web (standalone), worker and ai-engine.
 - `.env.example`, `.editorconfig`, `.gitattributes`, Prettier, ESLint (flat config), GitHub Actions CI (TS, Python and Mongo integration jobs).
@@ -52,6 +52,8 @@
 - **The worker was silent and unreachable without Redis**, because health started after a blocking call. Health now starts first and errors are throttled.
 - `uv init` wrote a name and email from the global git config into `pyproject.toml`. They were removed, since they aren't needed.
 
-**Not done / not verified**
-- **Docker is not installed on the dev machine.** Not yet run: `docker compose up`, `npm run db:init`, the Mongo integration tests, image builds, and the all-`ok` health state. The CI integration job covers them once pushed.
-- Nothing is committed yet.
+**Docker verification (later the same day, after Docker Desktop 29.9.3 was installed)**
+- Data stores up and healthy. `db:init` is idempotent (21 collections). Mongo integration tests pass 3/3. All health checks `ok`, natively and fully containerized. The heartbeat path works end to end, the scheduler stays unique across worker restarts, and the services recover from a Redis outage without restarting. Details are in docs/testing.md.
+- Fixed: `web.Dockerfile` didn't copy `infrastructure/scripts`, which the build script needs. `ai-engine/app/config.py` raised `IndexError` in the container because the root `.env` lookup assumed the checkout's folder depth; it is now optional, with tests for both layouts.
+
+**Phase 1 acceptance:** met. Remaining unverified: the GitHub Actions run (no remote yet).

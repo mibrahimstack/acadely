@@ -2,7 +2,7 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Project status: Phase 1 (project initialization) is complete; Docker verification is pending.** The monorepo, web app, worker, AI engine, shared packages, Docker Compose and CI exist and pass their checks. No product features exist yet: there is no Google sign-in and no assignment data. See [docs/roadmap.md](docs/roadmap.md).
+> **Project status: Phase 1 (project initialization) is complete and verified, including with Docker.** The monorepo, web app, worker, AI engine, shared packages, Docker Compose and CI exist and pass their checks. No product features exist yet: there is no Google sign-in and no assignment data. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Why
 Students spread across several courses have to check Classroom, email and attached documents every day to know what is due and what is actually being asked of them. Acadely does that checking continuously and shows, for every piece of information, **where it came from**.

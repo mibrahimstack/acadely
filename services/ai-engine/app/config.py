@@ -6,11 +6,19 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+
+def repo_root_env_file(module_file: Path) -> Path | None:
+    """The monorepo-root .env when running from a checkout (services/ai-engine/app/config.py).
+
+    Returns None when the module isn't nested that deep, as in the container image
+    (/srv/app/config.py), where Compose injects the environment instead.
+    """
+    parents = module_file.resolve().parents
+    return parents[3] / ".env" if len(parents) > 3 else None
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=REPO_ROOT_ENV, extra="ignore")
+    model_config = SettingsConfigDict(env_file=repo_root_env_file(Path(__file__)), extra="ignore")
 
     environment: str = Field(default="development", alias="NODE_ENV")
     log_level: str = Field(default="info", alias="LOG_LEVEL")
