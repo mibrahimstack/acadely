@@ -12,13 +12,17 @@ Status: **Phase 0 design**. Controls marked *(Pn)* are implemented in phase *n* 
 | AI agent | Prompt injection via assignments, files and emails | Untrusted-data delimiting, tool allowlist, read/write separation, deterministic authorization, no external-write tools in v1 |
 | Infrastructure | Exposed internal services | AI engine, Mongo, Redis and Qdrant only on a private network, with a service token on the AI engine |
 
-## 2. Authentication & sessions *(P3)*
-- Google OIDC sign-in with `state` (single use, hashed, TTL 10 min), PKCE S256 and `nonce`. ID token checks: signature, `iss`, `aud`, `exp`, `nonce`, `email_verified`.
-- Session: 256-bit random value in cookie `acadely_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`). Only its SHA-256 hash is stored. Idle timeout is 7 days, absolute lifetime 30 days. The session is rotated on sign-in.
-- Logout deletes the server-side session.
+## 2. Authentication & sessions *(✅ P3)*
+- Google OIDC sign-in with `state` (single use, hashed, TTL 10 min, **bound to the starting browser** by an HttpOnly cookie, which blocks login CSRF), PKCE S256 and `nonce`. ID token checks: signature, `iss`, `aud`, `exp` (library), `nonce`, `email_verified` (Acadely).
+- The identity key is the Google `sub`. A new Google account reusing an existing email is refused (`account_conflict`), never linked by email.
+- Session: 256-bit random value in cookie `acadely_session` (`HttpOnly; SameSite=Lax; Path=/`, plus `Secure` in production). Only its SHA-256 hash is stored. 7-day idle and 30-day absolute expiry, checked explicitly (not only by the TTL index). A new session is created on every sign-in.
+- Logout deletes the server-side session. Disconnect revokes at Google *before* deleting tokens.
+- **CSRF** *(✅ P3)*: every write requires a same-origin `Origin` header **and** a double-submit token (`x-acadely-csrf` header = `acadely_csrf` cookie, compared in constant time). Failures return `403 FORBIDDEN`.
+- **Rate limits** *(✅ P3)*: Redis fixed window. OAuth start and callback 20/min per IP, sync 10/min, settings 120/min per user. If Redis is down, requests are allowed (fail open), and `/api/health` reports Redis down.
+- **Redirects:** `returnTo` accepts only `/app/...` paths (no open redirects).
 
 ## 3. Authorization *(P1 onward)*
-- A single `requireSession()` helper is used by every protected Route Handler.
+- A single `guardApi()` helper (session → CSRF → rate limit) is used by every protected Route Handler. Pages use `requireUser()` from the data access layer (`lib/server/session.ts`).
 - Repository functions take `userId` as a mandatory parameter, and a lint rule or code review checks that no unscoped user-data queries exist. Integration tests attempt cross-user reads and writes on every endpoint *(P10)*.
 - Feature-level checks: Gmail and Drive endpoints verify that the matching scope is present in `grantedScopes`.
 

@@ -20,6 +20,7 @@ Status: **Phase 0 specification**. No endpoint exists yet. Zod schemas in `packa
 |---|---|
 | 400 | `VALIDATION_ERROR` |
 | 401 | `UNAUTHENTICATED` |
+| 403 | `FORBIDDEN` (CSRF check failed) |
 | 404 | `NOT_FOUND` |
 | 409 | `CONFLICT` (e.g. a sync is already running) |
 | 413 | `PAYLOAD_TOO_LARGE` |
@@ -34,21 +35,24 @@ Status: **Phase 0 specification**. No endpoint exists yet. Zod schemas in `packa
 |---|---|---|---|
 | GET | `/api/health` | 1 | `{ status, services: { mongo, redis, aiEngine } }` with `"ok" \| "down"` per service. Public, no details beyond status. |
 
-## Authentication (Phase 3)
+## Authentication (✅ implemented, Phase 3)
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/api/auth/google` | `?intent=signin\|connect_gmail\|connect_drive` | `302` to Google. Sets a pre-auth cookie. |
-| GET | `/api/auth/google/callback` | `?code&state` (or `?error`) | `302` to `/dashboard` (or `/signin?error=<category>`) |
-| POST | `/api/auth/logout` | — | `204`. Deletes the session. |
-| POST | `/api/auth/disconnect` | `{ provider: "google", feature?: "gmail" \| "drive" \| "all" }` | `200 { connection }`. Revokes tokens with Google. |
-| GET | `/api/auth/session` | — | `200 { user: { id, name, email, image, timezone }, connections: [{ provider, status, features, grantedScopes }] }`. Token fields are never included. |
+| GET | `/api/auth/google` | `?intent=signin\|reconnect&returnTo=/app/...` | `307` to Google. Sets the `acadely_oauth` browser-binding cookie (HttpOnly, 10 min, path `/api/auth`). Not configured → `307 /signin?error=not_configured`. Rate limited per IP (20/min). `returnTo` must start with `/app/` (no open redirects). |
+| GET | `/api/auth/google/callback` | `?code&state` (or `?error`) | Success: `307` to `returnTo`, setting `acadely_session` (HttpOnly) and `acadely_csrf`. Failure: `307 /signin?error=<code>`, where `<code>` is a Google error category or `state_invalid`, `email_unverified`, `account_mismatch`, `account_conflict`, `not_configured`, `too_many_requests`. |
+| POST | `/api/auth/logout` | — (CSRF) | `204`. Deletes the server-side session. |
+| POST | `/api/auth/disconnect` | — (CSRF) | `200 { connection, revokedAtGoogle }`. Revokes at Google, **then** deletes stored tokens. If Google is unreachable: `502`, and nothing is deleted. |
+| GET | `/api/auth/session` | — | `200 { user: { id, name, email, image, timezone, preferences }, connection: { provider, email, status, capabilities, grantedScopes, lastErrorCategory, connectedAt } \| null }`. Token fields are never included. |
 
-## Courses (Phase 3–4)
+Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Phases 9 and 5.
+
+## Courses (✅ list + sync implemented, Phase 3)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/courses` | `?status=available\|unavailable` → `{ items: Course[], nextCursor }` |
-| GET | `/api/courses/:id` | `Course` with `{ assignmentCounts, materialCount, lastSyncedAt }` |
-| POST | `/api/courses/sync` | `202 { syncRunId }`. `409` if a sync is already running. |
+| GET | `/api/courses` | `{ items: Course[], nextCursor: null }`, where `Course = { id, name, section, room, description, sourceUrl, sourceStatus, lastSyncedAt }`. Removed courses have `sourceStatus: "unavailable"`. |
+| GET | `/api/courses/sync` | `{ run: { status, trigger, startedAt, finishedAt, counts, errorCategory } \| null }`, the latest sync run (the UI polls this). |
+| POST | `/api/courses/sync` | (CSRF) `202 { queued: true }`. Deduplicated per user per minute. `422 INTEGRATION_NOT_CONNECTED` or `SCOPE_NOT_GRANTED` with an explanation. Rate limited (10/min). |
+| GET | `/api/courses/:id` | Phase 4 (with assignment counts). |
 
 ## Assignments (Phase 4–5)
 | Method | Path | Notes |
@@ -118,13 +122,13 @@ Status: **Phase 0 specification**. No endpoint exists yet. Zod schemas in `packa
 | GET | `/api/activity` | Audit log, `?actor=student\|agent\|system` |
 |---|---|---|
 
-## Settings & privacy (Phase 2–3, 10)
+## Settings & privacy (✅ implemented, Phase 3)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/settings` | Profile, timezone, preferences |
-| PATCH | `/api/settings` | Partial update. Validated IANA timezone and model provider from an allowlist. |
-| POST | `/api/settings/export` | `202`. The JSON export is prepared by the worker, then downloaded via a one-time link. |
-| DELETE | `/api/account` | Requires `{ confirm: "<user email>" }`. Runs secure deletion (see database.md). |
+| GET | `/api/settings` | `{ user }` (profile, time zone, preferences) |
+| PATCH | `/api/settings` | (CSRF) Full settings object validated by `settingsSchema` (`packages/validation`): display name, IANA time zone, notification preferences, AI provider from an allowlist (`ollama` only for now). `400` with field details on invalid input. |
+| GET | `/api/account/export` | JSON download of everything stored about the student (user, connection without tokens, courses, activity). Synchronous for now; moves to the worker when data volume warrants it. |
+| DELETE | `/api/account` | (CSRF) `{ confirm: "<account email>" }`. Revokes Google access first, then deletes every document the student owns in every user-scoped collection, then the user. If Google can't be reached, or sign-in isn't configured while tokens exist: `502`, and nothing is deleted. `204` on success; cookies are cleared. |
 
 ## Internal: AI engine (not public; service token required)
 | Method | Path | Purpose |

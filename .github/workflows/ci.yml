@@ -41,6 +41,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
+      # Signed-in tests seed students in MongoDB; sign-in rate limits use Redis.
+      - run: cp .env.example .env && docker compose up -d --wait mongo redis
+      - run: npm run db:init
       - run: npm run test:e2e -w @acadely/web
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -81,9 +84,19 @@ jobs:
       - run: npm run db:init
         env:
           AI_ENGINE_TOKEN: ci-placeholder-token-not-a-secret-0000000
-      - run: npx vitest run src/setup.integration.test.ts
+      - run: npx vitest run
         working-directory: packages/database
         env:
           MONGODB_INTEGRATION: "1"
+      - run: npx vitest run
+        working-directory: apps/web
+        env:
+          MONGODB_INTEGRATION: "1"
+          AI_ENGINE_TOKEN: ci-placeholder-token-not-a-secret-0000000
+      - run: npx vitest run
+        working-directory: apps/worker
+        env:
+          MONGODB_INTEGRATION: "1"
+          AI_ENGINE_TOKEN: ci-placeholder-token-not-a-secret-0000000
       - run: docker compose down -v
         if: always()

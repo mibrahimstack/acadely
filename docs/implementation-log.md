@@ -79,3 +79,26 @@
 - No real data path. Every page except `/api/health` runs on demo data until Phase 3.
 - Pages for Courses, Assistant and Activity are not built (Phases 3, 7 and 6).
 - E2E has run locally only; the CI run awaits a GitHub remote.
+
+## 2026-11-30 — Phase 3: Google sign-in and Classroom courses
+**Done**
+- `packages/security`: AES-256-GCM with a versioned keyring (rotation), random tokens, SHA-256 and constant-time compare.
+- `packages/google`: OAuth (state, PKCE S256, nonce, offline access, incremental auth, ID-token verification with nonce, refresh, revoke), granted-scope capabilities, a read-only Classroom client (pagination, retries with Retry-After, error categories, no truncated listings), course normalization, and student-facing error guidance (browser-safe `@acadely/google/errors` entry).
+- `packages/database`: repositories for users (identity by Google `sub`), sessions (hashed, sliding and absolute expiry), OAuth states (single use, browser-bound, 10 min), connected accounts (tokens only via `getGoogleAccountCredentials`), courses (complete-listing sync, "unavailable" not deletion), audit and sync runs, and export/delete driven by the collection catalogue.
+- Web: auth routes (start, callback, logout, disconnect, session), courses list and sync, settings GET/PATCH, account export and delete. `guardApi` (session → CSRF → rate limit); a session data-access layer; `/app` dashboard, courses and settings; sign-in page with real button, configuration state and error messages.
+- Worker: `sync` queue consumer running the course sync; skips with a warning when Google isn't configured.
+- CI: integration job runs all Mongo suites; E2E job starts MongoDB and Redis.
+
+**Decisions**
+- Custom OAuth + database sessions (no auth framework), as planned in Phase 0: full control over granted scopes, encrypted token storage and revocation order.
+- Browser-binding cookie on the OAuth state, beyond the plan, to block login CSRF.
+- Email reuse by a different Google account is refused, not merged.
+- Disconnect and delete revoke at Google first. If that fails, nothing is deleted.
+- Rate limiting fails open when Redis is down (availability over strictness; health reports it).
+- `FORBIDDEN` (403) added to the error catalogue for CSRF failures.
+- Signed-in navigation shows only Dashboard, Courses and Settings; Assignments and Calendar join in Phase 4 with real data.
+
+**Not done / not verified**
+- **Real Google sign-in has not run.** It needs the OAuth client from docs/google-integration.md §4. PKCE acceptance by Google for confidential clients, and refresh-token lifetime in Testing mode, are confirmed only by that run.
+- Assignment, coursework, announcement and material sync is Phase 4. `listCourseWork` exists and is unit-tested but unused.
+- Scheduled (periodic) sync is Phase 4. Today sync runs on sign-in and on demand.

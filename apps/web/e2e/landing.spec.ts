@@ -38,7 +38,8 @@ test.describe("sign-in page", () => {
     ]) {
       await expect(page.getByText(scope, { exact: true })).toBeVisible();
     }
+    // No OAuth client in the test environment: sign-in must say so rather than fail at Google.
     await expect(page.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
-    await expect(page.getByText("Google sign-in isn’t available yet")).toBeVisible();
+    await expect(page.getByText("Google sign-in isn’t set up on this server yet")).toBeVisible();
   });
 });

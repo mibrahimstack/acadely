@@ -56,6 +56,15 @@ Status: Phase 2. This file grows with each phase. Evaluation datasets and metric
 - Visual checks in a real browser at 1024 px and 375 px (dark): no overflow, readable contrast, banner wraps.
 - Issues the tests found and fixed: card titles weren't headings; completed calendar items failed contrast (opacity); calendar cell `aria-label` hid content from screen readers; `SidebarInset` overflowed (`min-width: auto`); a nested `<main>`; selects and inputs rendered empty before hydration; `usePathname` blocked prerendering on dynamic routes.
 
+## Phase 3 results (2026-11-30, local; MongoDB and Redis in Docker)
+- Unit: security 7, google 17, queue 3, validation 8, plus the existing suites. All pass.
+- MongoDB integration (`MONGODB_INTEGRATION=1`): database **23**, web **50** (incl. 18 sign-in flow tests), worker **12** (incl. 7 course-sync tests). All pass.
+  - Sign-in flow: success path, replayed state, cross-browser state (login CSRF), wrong nonce, unverified email, consent cancelled, misconfigured client, email reused by another Google account, open-redirect guard, disconnect order, disconnect while Google is down.
+  - Course sync: valid token, refresh before expiry, refresh-and-retry on 401, revoked grant → `needs_reauth` and later jobs skipped, school/permission block, retryable outage, no account.
+- E2E: **67 passed, 1 skipped** (mobile-only test in the desktop project). New: 15 signed-in tests (sessions seeded directly in MongoDB by `e2e/fixtures/seed.ts`; Google is never called) including CSRF rejection, no token material in `/api/auth/session`, settings persistence, sign-out, deletion, and axe on `/app/*`.
+- Found and fixed by tests: callback crash when a different Google account reuses an email; test server origin vs `APP_URL` (CSRF correctly rejected); duplicate sign-in notice; user-menu label not containing its visible initials; destructive button contrast.
+- **Not verified:** a real Google sign-in and Classroom listing (needs the OAuth client), and the CI run of the new jobs.
+
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).
 - A test that has not been run is reported as *not run*, never as passing.

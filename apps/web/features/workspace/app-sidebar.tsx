@@ -16,12 +16,13 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { workspaceNav } from "./nav";
+import { basePathFor, workspaceNav, type WorkspaceSpace } from "./nav";
 
-function NavItems({ basePath, pathname }: { basePath: string; pathname: string | null }) {
+function NavItems({ space, pathname }: { space: WorkspaceSpace; pathname: string | null }) {
+  const basePath = basePathFor[space];
   return (
     <SidebarMenu>
-      {workspaceNav.map((item) => {
+      {workspaceNav[space].map((item) => {
         const href = `${basePath}${item.href}`;
         const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         return (
@@ -40,11 +41,11 @@ function NavItems({ basePath, pathname }: { basePath: string; pathname: string |
 }
 
 /** Reads the current URL, which is runtime data, so it renders inside <Suspense>. */
-function ActiveNavItems({ basePath }: { basePath: string }) {
-  return <NavItems basePath={basePath} pathname={usePathname()} />;
+function ActiveNavItems({ space }: { space: WorkspaceSpace }) {
+  return <NavItems space={space} pathname={usePathname()} />;
 }
 
-export function AppSidebar({ basePath, footer }: { basePath: string; footer?: React.ReactNode }) {
+export function AppSidebar({ space, footer }: { space: WorkspaceSpace; footer?: React.ReactNode }) {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -63,8 +64,8 @@ export function AppSidebar({ basePath, footer }: { basePath: string; footer?: Re
           <SidebarGroupContent>
             {/* The prerendered shell shows the menu without an active item; the active
                 state streams in once the URL is known. */}
-            <Suspense fallback={<NavItems basePath={basePath} pathname={null} />}>
-              <ActiveNavItems basePath={basePath} />
+            <Suspense fallback={<NavItems space={space} pathname={null} />}>
+              <ActiveNavItems space={space} />
             </Suspense>
           </SidebarGroupContent>
         </SidebarGroup>

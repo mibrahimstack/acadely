@@ -1,12 +1,32 @@
 # Acadely — Google Integration
 
-Status: **Phase 0 research**. Scope requirements below were read from the official Google Classroom REST reference on **2026-11-30** and must be re-checked before the OAuth consent screen is submitted for verification.
+Status: **Phase 3: sign-in and course sync implemented and tested with a fake Google; not yet verified against real Google** (needs the OAuth client from §4). Scope requirements were read from the official Google Classroom REST reference on **2026-11-30** and must be re-checked before the consent screen is submitted for verification.
 
-## 1. OAuth 2.0 flow
-- **Client type:** Web application (confidential client), using the authorization-code flow.
-- **Security parameters:** `state` (CSRF, single use), PKCE `S256`, OIDC `nonce`, and `access_type=offline` to obtain a refresh token. `include_granted_scopes=true` enables incremental authorization. `prompt=consent` is sent only when a refresh token is needed and missing.
-- **Granted scopes:** the token response's `scope` field is the source of truth. Users can deselect scopes on the consent screen, and the app degrades feature by feature.
-- **Revocation:** `POST https://oauth2.googleapis.com/revoke` on disconnect and on account deletion.
+## 1. OAuth 2.0 flow (implemented)
+Code: `packages/google/src/oauth.ts` (Google calls), `apps/web/lib/server/auth-service.ts` (flow), `apps/web/app/api/auth/**` (routes).
+
+1. **Start** (`GET /api/auth/google`). The server generates a random `state`, `nonce` and browser-binding value, and a PKCE pair. It stores `sha256(state)`, `sha256(binding)`, the nonce and the AES-GCM-encrypted PKCE verifier in `oauthStates` (TTL 10 min). It sets the binding in an HttpOnly cookie and redirects to Google with `access_type=offline`, `include_granted_scopes=true`, `prompt=select_account` (`consent select_account` when reconnecting), PKCE `S256` and the `nonce`.
+2. **Callback** (`GET /api/auth/google/callback`). The server atomically consumes the state (single use), which must have been created in this browser (binding cookie) within 10 minutes. It exchanges the code with the PKCE verifier. It verifies the ID token (`google-auth-library` checks signature, `iss`, `aud` and `exp`; Acadely checks `nonce`) and requires `email_verified`. The identity key is the Google **`sub`**, never the email.
+3. **Store:** tokens are encrypted with AES-256-GCM (`TOKEN_ENCRYPTION_KEYS`, versioned keyring). **Granted scopes are taken from the token response**, since students can untick scopes; features are enabled per granted scope. Google sends a refresh token only on first consent, so a later sign-in without one keeps the stored token. If none was ever received, the account is marked `needs_reauth` (background sync is impossible).
+4. **Session:** a 256-bit random token in `acadely_session` (HttpOnly, SameSite=Lax, Secure in production). Only its SHA-256 hash is stored. 7-day idle and 30-day absolute expiry. A CSRF double-submit cookie is set alongside it.
+5. **Revocation:** `POST https://oauth2.googleapis.com/revoke` on disconnect and account deletion, done **before** local tokens are deleted. If Google is unreachable, nothing is deleted.
+
+**Refusals:** an email already linked to a *different* Google account (`sub`) is refused (`account_conflict`) rather than linked by email, which would allow account takeover.
+
+**Verified only with a fake Google so far:**
+- **PKCE:** Google advertises `S256` in its discovery document, but the web-server guide doesn't document it for confidential clients.
+- **Testing-mode refresh-token lifetime:** Google's docs read in Phase 3 don't state it (commonly reported as 7 days for External apps in Testing). Either way, an expired grant leads to `invalid_grant` → `needs_reauth` and a "Reconnect" banner.
+
+## 1a. Course sync (implemented)
+`apps/worker/src/processors/course-sync.ts`, queue `sync`, job `sync-courses`. Triggered on sign-in and by "Sync now". Deduplicated per user per minute.
+- Refreshes the access token if it expires within 2 minutes, and retries once after a refresh if Classroom answers 401.
+- Lists courses with `studentId=me&courseStates=ACTIVE` (paginated). It never accepts a truncated listing; >50 pages raises an error.
+- Courses missing from a complete listing are marked `unavailable`, never deleted.
+- Failure handling:
+  - `invalid_grant` → account `needs_reauth`, no retries.
+  - `permission_denied` (missing scope or school block) → account `error`, no retries.
+  - Network, 429 and 5xx → BullMQ retries (4 attempts, exponential backoff).
+- Every run is recorded in `syncRuns`, and in `auditLogs` with actor `system`.
 
 ## 2. Scopes
 
@@ -45,14 +65,20 @@ Classroom scopes are expected to be **sensitive**. Production use beyond test us
 
 **Institutional restriction:** Google Workspace for Education administrators can block or limit third-party app access to Classroom data. A student at such an institution will get access-denied errors. Acadely must show that clearly and not retry indefinitely.
 
-## 4. Manual Google Cloud setup (to be completed by the developer in Phase 3)
-1. Create a Google Cloud project.
-2. Enable **Google Classroom API**, and **Google Drive API** and **Google Picker API** for attachments. Enable **Gmail API** only if the Gmail feature is being developed.
-3. Configure the OAuth consent screen: External, publishing status *Testing*, and add your student Google account as a test user.
-4. Create OAuth client credentials of type *Web application*.
-   - Authorized redirect URI (local): `http://localhost:3000/api/auth/google/callback`
-5. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.local`. Never commit them.
-6. For the Picker, create an API key restricted to the Picker API and to the `http://localhost:3000` referrer.
+## 4. Manual Google Cloud setup (done once by the developer)
+1. Create a Google Cloud project at https://console.cloud.google.com.
+2. **APIs & Services → Library:** enable **Google Classroom API**. Drive API and Picker API are needed for attachments (Phase 5); Gmail API only for Phase 9.
+3. **OAuth consent screen** (Google Auth Platform):
+   - User type **External**, publishing status **Testing**.
+   - Add your Google account under **Test users**. Only test users can sign in while in Testing.
+   - Under **Data access**, add the scopes from §2.1–2.2: `openid`, `email`, `profile` and the four `classroom.*.readonly` scopes.
+4. **Credentials → Create credentials → OAuth client ID**, type **Web application**:
+   - Authorized redirect URI: `http://localhost:3000/api/auth/google/callback`. It must equal `APP_URL` + `/api/auth/google/callback`, character for character.
+5. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the repository-root **`.env`**, never in chat or commits. `TOKEN_ENCRYPTION_KEYS` must also be set; see `.env.example` for the generator command.
+6. Restart `npm run dev:web` and `npm run dev:worker` so they read the new values. `/signin` then shows an active "Continue with Google" button.
+7. (Phase 5) For the Picker, create an API key restricted to the Picker API and to the `http://localhost:3000` referrer.
+
+**If sign-in fails:** `/signin?error=misconfigured` means the client ID, secret or redirect URI doesn't match. `access_denied` means consent was cancelled. `permission_denied` during sync means a scope was unticked or the school blocks third-party apps.
 
 ## 5. Sync strategy
 - Default interval: every 30 minutes per connected account (configurable), plus on demand from the UI.

@@ -10,6 +10,7 @@ import {
   type HeartbeatState,
 } from "./processors/maintenance";
 import { throttle } from "./throttle";
+import { startSyncWorker } from "./workers/sync-worker";
 
 const env = loadWorkerEnv();
 const log = createLogger(env.LOG_LEVEL, env.NODE_ENV === "development");
@@ -50,7 +51,13 @@ maintenanceWorker.on("failed", (job, err) =>
 );
 maintenanceWorker.on("error", (err) => logConnectionError("worker", err));
 
-log.info({ healthPort: env.WORKER_HEALTH_PORT }, "worker starting");
+const syncWorker = startSyncWorker(env, log);
+syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
+
+log.info(
+  { healthPort: env.WORKER_HEALTH_PORT, syncWorker: syncWorker !== null },
+  "worker starting",
+);
 
 // Idempotent: upserting the same scheduler id never creates duplicates across restarts.
 // This resolves once Redis is reachable.
@@ -65,6 +72,7 @@ async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   healthServer.close();
   await maintenanceWorker.close();
+  await syncWorker?.close();
   await maintenanceQueue.close();
   await closeMongo();
   process.exit(0);

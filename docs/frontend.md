@@ -14,11 +14,22 @@ Status: **Phase 2**. The UI foundation is built and runs on demo data only. Real
 | `/demo/assignments/[id]` | Instructions vs. AI interpretation, conflicts, task plan, checks, files | Demo |
 | `/demo/calendar` | Month and week views, plus work with no due date | Demo |
 | `/demo/settings` | Profile, time zone, notifications, AI model, Google connection, export/delete | Demo |
+| `/app` | Redirects to `/app/dashboard` | — |
+| `/app/dashboard` | Greeting, Google connection (granted permissions), course sync status, what's next | Live (session required) |
+| `/app/courses` | Synced Classroom courses, "Sync now" with live status | Live |
+| `/app/settings` | Same form as the demo, saved via `PATCH /api/settings`; connection, disconnect, sign out, export, delete | Live |
 | `/api/health` | Service health (Phase 1) | Live |
 
 Courses, Assistant and Activity pages are added in Phases 3, 7 and 6. Navigation lists only pages that exist.
 
-## Demo mode, and why there are no `/app` routes yet
+## Signed-in workspace (`/app`, Phase 3)
+
+- `features/app/live-context.ts` is the per-request context: `requireUser()` (redirects to /signin), the time zone (saved setting → browser cookie → UTC) and `now`. Like the demo context, it's called only inside `<Suspense>`, never at a layout's top level (Next.js auth-with-Cache-Components guide).
+- A connection banner appears above every page when Google needs attention (not connected, `needs_reauth`, `error`, `revoked`), with the specific reason and a Reconnect button.
+- Client writes go through `lib/client/api.ts` (`apiFetch`), which adds the CSRF header and turns error responses into readable messages.
+- Browser-safe imports: client components import `@acadely/google/errors`, never `@acadely/google` (which pulls in the Node-only `google-auth-library`).
+
+## Demo mode
 
 - Feature components in `features/*` never fetch data. They receive view models (`packages/shared-types/src/academic.ts`) as props.
 - `/demo/*` pages feed them from `features/demo/demo-data.ts`. Every `/demo` page shows the **Demo mode** banner and a "Sample data" badge, and demo actions show a "this change isn't saved" toast.

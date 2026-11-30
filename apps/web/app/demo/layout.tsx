@@ -26,7 +26,7 @@ export default function DemoLayout({ children }: LayoutProps<"/demo">) {
   return (
     <SidebarProvider>
       <TimezoneCookie />
-      <AppSidebar basePath="/demo" />
+      <AppSidebar space="demo" />
       {/* SidebarInset renders the page's <main> landmark; min-w-0 stops wide content from
           stretching it past the viewport (flex items default to min-width: auto). */}
       <SidebarInset id="main" className="min-w-0">

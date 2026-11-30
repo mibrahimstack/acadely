@@ -14,6 +14,24 @@ export const serverEnvSchema = z.object({
   AI_ENGINE_URL: z.url().default("http://localhost:8000"),
   AI_ENGINE_TOKEN: z.string().min(32, "AI_ENGINE_TOKEN must be at least 32 characters"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  // Google sign-in. Optional so the app still runs (with a clear "not configured" state)
+  // before a Google Cloud project exists. Empty strings count as unset.
+  GOOGLE_CLIENT_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined),
+  GOOGLE_CLIENT_SECRET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined),
+  // "v1:<base64 32 bytes>[,v0:...]". Required for sign-in (tokens are encrypted at rest).
+  TOKEN_ENCRYPTION_KEYS: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

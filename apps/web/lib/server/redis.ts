@@ -1,0 +1,30 @@
+import "server-only";
+import { bullConnection, queueNames, type CourseSyncJob } from "@acadely/queue";
+import { Queue } from "bullmq";
+import { Redis } from "ioredis";
+import { serverEnv } from "./env";
+
+/** One Redis client and one sync-queue producer per server process (cached across HMR). */
+const g = globalThis as unknown as {
+  __acadelyRedis?: Redis;
+  __acadelySyncQueue?: Queue<CourseSyncJob>;
+};
+
+export function redis(): Redis {
+  g.__acadelyRedis ??= new Redis(serverEnv().REDIS_URL, {
+    maxRetriesPerRequest: 1,
+    enableOfflineQueue: false,
+    lazyConnect: false,
+  });
+  g.__acadelyRedis.on("error", () => {
+    // Reported through health checks and the callers' error handling; not logged per retry.
+  });
+  return g.__acadelyRedis;
+}
+
+export function syncQueue(): Queue<CourseSyncJob> {
+  g.__acadelySyncQueue ??= new Queue<CourseSyncJob>(queueNames.sync, {
+    connection: bullConnection(serverEnv().REDIS_URL),
+  });
+  return g.__acadelySyncQueue;
+}

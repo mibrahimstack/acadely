@@ -23,7 +23,7 @@ Phases follow the project brief. A phase is complete only when its acceptance cr
 | 0 ✅ | Research & architecture | Docs in `/docs`, README | Docs reviewed by the student. Open questions answered. |
 | 1 ✅ | Project initialization | Monorepo, Next.js 16, Tailwind 4, shadcn/ui, FastAPI skeleton, `packages/*`, Docker Compose, lint/format/typecheck, `.env.example`, CI skeleton | `docker compose up` starts all services. `/api/health` reports every service `ok`. `npm run lint && npm run typecheck && npm test` and `uv run pytest` pass. |
 | 2 ✅ | UI/UX foundation | Landing, sign-in, app shell, dashboard, assignments list and detail, calendar, settings, light and dark themes, demo mode | Every page renders with empty, loading and error states. Demo data appears only under `/demo` and is labeled on every screen. Playwright smoke and axe checks pass. |
-| 3 | Auth & Google | OAuth (state/PKCE/nonce), sessions, encrypted tokens, Classroom course/coursework retrieval, disconnect, error handling | Sign-in with a **real** test-user account. Courses list matches Classroom. Revocation verified. No tokens in logs or API responses (tested). |
+| 3 🟡 | Auth & Google | OAuth (state/PKCE/nonce), sessions, encrypted tokens, Classroom course/coursework retrieval, disconnect, error handling | Sign-in with a **real** test-user account. Courses list matches Classroom. Revocation verified. No tokens in logs or API responses (tested). |
 | 4 | Sync | Normalization, hashing, versioning, change detection, unavailable detection, schedulers, retries, sync history | Editing a test assignment in Classroom (teacher test account) is detected within one sync interval. Duplicate jobs do not create duplicates. |
 | 5 | AI analysis | Pydantic schemas, parsers, quote-backed extraction, deterministic validator, evaluation dataset (12 cases), metrics report | Evaluation report generated from real runs. No field is stored without a verifiable quote. Missing fields are reported as `null` or unknown. |
 | 6 | Agent | LangGraph graphs, Mongo checkpointer, planning, execution log, retries, approval interrupts | Kill the AI engine mid-run, restart it, and the run resumes from its checkpoint. Approval interrupt round-trip is tested. |
@@ -33,6 +33,8 @@ Phases follow the project brief. A phase is complete only when its acceptance cr
 | 10 | Security & QA | Full test suites, security tests, prompt-injection tests, a11y, responsive | No open critical or high findings. Test report committed. |
 | 11 | Deployment | Production config, images, health checks, backups, privacy template, deployment.md | A fresh environment deploys from the docs alone. |
 | 12 | Portfolio | README polish, diagrams, screenshots, demo script, evaluation results | Another developer reproduces the local setup from the README. |
+
+**Phase 3 status (🟡):** implemented and tested against real MongoDB with a fake Google (sign-in, sessions, CSRF, encrypted tokens, course sync, disconnect, export, delete). The acceptance item "sign-in with a real test-user account; courses match Classroom; revocation verified" is **pending** the developer's Google OAuth client.
 
 ## Risk register
 

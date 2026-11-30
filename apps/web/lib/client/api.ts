@@ -1,0 +1,51 @@
+"use client";
+
+/** Error from an Acadely API route, carrying the documented code and message. */
+export class ApiRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+function csrfToken(): string {
+  return (
+    document.cookie
+      .split("; ")
+      .find((c) => c.startsWith("acadely_csrf="))
+      ?.split("=")[1] ?? ""
+  );
+}
+
+/** fetch wrapper for /api routes: JSON in/out, CSRF header on writes, typed errors. */
+export async function apiFetch<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const method = init.method ?? "GET";
+  const res = await fetch(path, {
+    method,
+    headers: {
+      Accept: "application/json",
+      ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(method !== "GET" ? { "x-acadely-csrf": csrfToken() } : {}),
+    },
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    credentials: "same-origin",
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiRequestError(
+      res.status,
+      err?.code ?? "INTERNAL_ERROR",
+      err?.message ?? "Something went wrong.",
+    );
+  }
+  return data as T;
+}

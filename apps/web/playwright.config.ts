@@ -24,6 +24,8 @@ export default defineConfig({
     command: `npm run build && npm run start -- -p ${PORT}`,
     // Not /api/health: it correctly answers 503 when data stores are down, which UI tests don't need.
     url: `http://localhost:${PORT}/`,
+    // APP_URL must match the origin the browser uses, or the CSRF origin check (correctly) rejects writes.
+    env: { APP_URL: `http://localhost:${PORT}` },
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,
   },

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getDemoContext } from "@/features/demo/demo-context";
+import { DemoAccountSection } from "@/features/settings/demo-account-section";
 import { SettingsForm } from "@/features/settings/settings-form";
 import { PageHeader } from "@/features/workspace/page-header";
 import { ListCardSkeleton } from "@/features/workspace/skeletons";
@@ -11,7 +12,7 @@ async function DemoSettings() {
   const { workspace, timezone } = await getDemoContext();
   return (
     <SettingsForm
-      demo
+      mode="demo"
       email={workspace.profile.email}
       initial={{
         displayName: workspace.profile.name,
@@ -19,10 +20,14 @@ async function DemoSettings() {
         notifications: { browser: false, email: false, reminderLeadHours: 24, dailySummary: true },
         ai: { provider: "ollama", model: "llama3.1:8b" },
       }}
-      exportData={{
-        note: "Acadely demo data: sample content, not from a real account.",
-        ...workspace,
-      }}
+      accountSection={
+        <DemoAccountSection
+          exportData={{
+            note: "Acadely demo data: sample content, not from a real account.",
+            ...workspace,
+          }}
+        />
+      }
     />
   );
 }

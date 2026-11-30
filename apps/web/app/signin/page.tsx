@@ -1,7 +1,14 @@
-import { ArrowLeft, ArrowRight, Eye, Info, Mail } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Eye, Info, Mail } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { Brand } from "@/components/brand";
+import { signInErrorMessage } from "@/features/auth/signin-errors";
+import { authConfig } from "@/lib/server/auth-config";
+import { serverEnv } from "@/lib/server/env";
+import { getOptionalUser } from "@/lib/server/session";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,7 +67,85 @@ function GoogleIcon() {
   );
 }
 
-export default function SignInPage() {
+async function SignInActions({
+  searchParams,
+}: {
+  searchParams: PageProps<"/signin">["searchParams"];
+}) {
+  await connection();
+  if (await getOptionalUser()) redirect("/app/dashboard");
+  const params = await searchParams;
+  const config = authConfig();
+  const code = typeof params.error === "string" ? params.error : null;
+  // The "not configured" notice below already explains that case; don’t show it twice.
+  const error = signInErrorMessage(code === "not_configured" && !config.configured ? null : code);
+  const dev = serverEnv().NODE_ENV === "development";
+
+  return (
+    <>
+      <CardContent className="space-y-3 pt-0">
+        {error ? (
+          <Alert variant="destructive">
+            <AlertTriangle />
+            <AlertTitle>{error.title}</AlertTitle>
+            <AlertDescription>{error.action}</AlertDescription>
+          </Alert>
+        ) : null}
+        {!config.configured ? (
+          <Alert>
+            <Info />
+            <AlertTitle>Google sign-in isn’t set up on this server yet</AlertTitle>
+            <AlertDescription>
+              {dev
+                ? `Missing in .env: ${config.missing.join(", ")}. See docs/google-integration.md §4.`
+                : "Explore the full interface with sample data in the meantime."}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </CardContent>
+      <CardFooter className="flex flex-col gap-2 sm:flex-row">
+        {config.configured ? (
+          <Button asChild className="w-full sm:flex-1">
+            {/* A plain link: the OAuth start is a full-page navigation to Google. */}
+            <a href="/api/auth/google">
+              <GoogleIcon /> Continue with Google
+            </a>
+          </Button>
+        ) : (
+          <Button className="w-full sm:flex-1" variant="outline" disabled>
+            <GoogleIcon /> Continue with Google
+          </Button>
+        )}
+        <Button
+          asChild
+          variant={config.configured ? "outline" : "default"}
+          className="w-full sm:flex-1"
+        >
+          <Link href="/demo/dashboard">
+            Explore the demo <ArrowRight />
+          </Link>
+        </Button>
+      </CardFooter>
+    </>
+  );
+}
+
+function ActionsFallback() {
+  return (
+    <CardFooter className="flex flex-col gap-2 sm:flex-row">
+      <Button className="w-full sm:flex-1" variant="outline" disabled>
+        <GoogleIcon /> Continue with Google
+      </Button>
+      <Button asChild className="w-full sm:flex-1">
+        <Link href="/demo/dashboard">
+          Explore the demo <ArrowRight />
+        </Link>
+      </Button>
+    </CardFooter>
+  );
+}
+
+export default function SignInPage({ searchParams }: PageProps<"/signin">) {
   return (
     <div id="main" className="relative flex flex-1 items-center justify-center px-4 py-12">
       <div
@@ -126,34 +211,10 @@ export default function SignInPage() {
               Acadely never requests teacher or administrator permissions, and never submits work or
               sends email for you.
             </p>
-
-            <Alert>
-              <Info />
-              <AlertTitle>Google sign-in isn’t available yet</AlertTitle>
-              <AlertDescription>
-                It’s being built in the next development phase. Until then, explore the full
-                interface with sample data.
-              </AlertDescription>
-            </Alert>
           </CardContent>
-          <CardFooter className="flex flex-col gap-2 sm:flex-row">
-            <Button
-              className="w-full sm:flex-1"
-              variant="outline"
-              disabled
-              aria-describedby="signin-unavailable"
-            >
-              <GoogleIcon /> Continue with Google
-            </Button>
-            <Button asChild className="w-full sm:flex-1">
-              <Link href="/demo/dashboard">
-                Explore the demo <ArrowRight />
-              </Link>
-            </Button>
-          </CardFooter>
-          <p id="signin-unavailable" className="sr-only">
-            Google sign-in is not available yet.
-          </p>
+          <Suspense fallback={<ActionsFallback />}>
+            <SignInActions searchParams={searchParams} />
+          </Suspense>
         </Card>
       </div>
     </div>

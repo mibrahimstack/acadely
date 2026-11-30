@@ -25,13 +25,13 @@ The collections from the project brief are kept. The **additional** collections 
 
 Indexes: `{ email: 1 }` unique.
 
-### ➕ sessions
-`userId`, `sessionHash` (SHA-256 of the cookie value; the raw value is never stored), `createdAt`, `expiresAt`, `lastSeenAt`, `userAgent` (truncated).
-Indexes: `{ sessionHash: 1 }` unique; `{ expiresAt: 1 }` TTL.
+### ➕ sessions *(✅ P3)*
+`userId`, `sessionHash` (SHA-256 of the cookie value; the raw value is never stored), `createdAt`, `lastSeenAt` (updated at most every 5 min), `expiresAt` (sliding: min(lastSeen + 7 d, absolute)), `absoluteExpiresAt` (created + 30 d), `userAgent` (truncated to 200 chars).
+Indexes: `{ sessionHash: 1 }` unique; `{ expiresAt: 1 }` TTL. Expiry is also checked on every lookup.
 
-### ➕ oauthStates
-`stateHash`, `codeVerifierEnc`, `nonce`, `purpose` (`signin` | `connect_gmail` | `connect_drive`), `userId?`, `createdAt`.
-Indexes: `{ stateHash: 1 }` unique; `{ createdAt: 1 }` TTL 600 s. Each state is deleted the first time it is used (single use).
+### ➕ oauthStates *(✅ P3)*
+`stateHash`, `browserBindingHash`, `codeVerifierEnc` (AES-GCM), `nonce`, `purpose` (`signin` | `reconnect`; `connect_gmail` and `connect_drive` come later), `userId` (for reconnect), `returnTo`, `createdAt`.
+Indexes: `{ stateHash: 1 }` unique; `{ createdAt: 1 }` TTL 600 s. Consumed with `findOneAndDelete` (single use, even when the binding check then fails), and the 10-minute age is checked explicitly.
 
 ### connectedAccounts
 | Field | Type | Notes |
@@ -123,7 +123,7 @@ Indexes: `{ userId: 1, startedAt: -1 }`; `{ threadId: 1 }`.
 ### ➕ approvalRequests
 `userId`, `executionId`, `action` (`send_email` \| `submit_assignment` \| … none are executable in v1), `payloadPreview`, `status` (`pending` \| `approved` \| `rejected` \| `expired`), `decidedAt`.
 
-### ➕ syncRuns
+### ➕ syncRuns *(✅ P3: `scope: "courses"`, `trigger: signin|student|schedule`)*
 `userId`, `connectedAccountId`, `provider`, `startedAt`, `finishedAt`, `status`, `counts` (`{ courses, created, updated, unavailable, unchanged }`), `errorCategory?`. TTL 90 days.
 
 ### ➕ conversations / messages

@@ -12,11 +12,14 @@
   },
   "dependencies": {
     "@acadely/database": "*",
+    "@acadely/google": "*",
     "@acadely/queue": "*",
+    "@acadely/security": "*",
     "@acadely/shared-types": "*",
     "@acadely/validation": "*",
-    "pino": "10.4.0",
     "bullmq": "6.7.10",
+    "mongodb": "7.9.1",
+    "pino": "10.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
