@@ -1,6 +1,6 @@
 # Acadely — Testing
 
-Status: Phase 1. This file grows with each phase. Evaluation datasets and metrics (brief §16) arrive in Phase 5.
+Status: Phase 2. This file grows with each phase. Evaluation datasets and metrics (brief §16) arrive in Phase 5.
 
 ## Commands
 
@@ -11,8 +11,9 @@ Status: Phase 1. This file grows with each phase. Evaluation datasets and metric
 | Web build | `npm run build -w @acadely/web` | Production build (also run in CI) |
 | AI engine | see README *Testing* | ruff lint + format check, mypy (strict), pytest |
 | Mongo integration | `cd packages/database && MONGODB_INTEGRATION=1 npx vitest run` | Real MongoDB: idempotent setup, validator rejection, unique idempotency index |
+| Browser (E2E) | `npm run test:e2e -w @acadely/web` | Playwright against a production build on :3100 (builds first). Desktop Chrome, plus Pixel 7 for responsive checks. Browser time zone pinned to Asia/Karachi. One-time setup: `npx playwright install chromium` in `apps/web`. |
 
-## Current suites (Phase 1)
+## Current suites
 
 | Suite | File | Covers |
 |---|---|---|
@@ -21,7 +22,15 @@ Status: Phase 1. This file grows with each phase. Evaluation datasets and metric
 | database (integration) | `packages/database/src/setup.integration.test.ts` | Skipped unless `MONGODB_INTEGRATION=1`. Runs in the CI `integration` job. |
 | queue | `packages/queue/src/names.test.ts` | Failed jobs retained (dead letter); retries > 1 |
 | worker | `apps/worker/src/*.test.ts` | Health aggregation; heartbeat staleness; log throttling |
-| web | `apps/web/**/*.test.ts(x)` | API error format; placeholder page makes no false claims |
+| validation (settings) | `packages/validation/src/settings.test.ts` | Invalid time zones, reminder times outside the allowed list, and unimplemented AI providers are rejected |
+| web: deadlines | `apps/web/lib/time/*.test.ts` | Exact deadlines converted to the student's zone; **date-only deadlines never shift** (UTC+14 to UTC−11); no invented times; DST; overdue by the minute vs. by calendar day; Monday-start month grids, leap years, month clamping |
+| web: assignments | `apps/web/features/assignments/**/*.test.ts` | Submitted/removed work never overdue; no-deadline work sorts last; URL filters round-trip and reject invalid values; evidence highlighting with overlapping spans |
+| web: demo data | `apps/web/features/demo/demo-data.test.ts` | Every verified requirement has evidence; quotes sit verbatim at their offsets; date-only deadlines carry no time; tasks reference real requirements; all verification states are covered |
+| web: API errors | `apps/web/lib/server/api-error.test.ts` | Documented error shape and statuses |
+| E2E: landing & sign-in | `apps/web/e2e/landing.spec.ts` | CTAs lead to sign-in and the demo; FAQ expands; hero visible in server HTML; sign-in lists the exact scopes; Google button disabled with an explanation |
+| E2E: demo | `apps/web/e2e/demo.spec.ts` | Demo banner on every demo page; time zone from the browser; search/filter state in the URL survives reload; no-due-date work; evidence highlight; conflict resolution requires a choice; suggestions and estimates labeled; injection warning; calendar views; time-zone change re-renders deadlines; settings validation; JSON export download; not-found handling |
+| E2E: accessibility | `apps/web/e2e/accessibility.spec.ts` | axe WCAG 2.1 A/AA on 7 routes × light/dark; skip link |
+| E2E: responsive | `apps/web/e2e/responsive.spec.ts` | No horizontal overflow on 7 routes (desktop and Pixel 7); mobile sidebar navigation |
 | ai-engine | `services/ai-engine/tests/` | Public health; service-token rejection (missing/wrong) and acceptance; log redaction; `.env` lookup in both checkout and container layouts |
 
 ## Manual verification with Docker (2026-11-30, Docker Desktop 29.9.3 / WSL 2)
@@ -40,6 +49,12 @@ Status: Phase 1. This file grows with each phase. Evaluation datasets and metric
 - Worker without Redis: health server starts and reports 503 (`mongo`, `redis`, `heartbeat` down); connection errors are logged as one throttled structured warning; the process keeps retrying.
 
 **Not yet verified:** the GitHub Actions workflow itself, because the repository has no remote yet.
+
+## Phase 2 results (2026-11-30, local)
+- Unit: 54 TypeScript tests pass (web 34, validation 8, database 5 + 3 integration skipped without Mongo, worker 5, queue 2). Python: 7 pass.
+- E2E: **53 passed, 1 skipped** (the mobile-only navigation test in the desktop project, by design). This includes axe with zero WCAG 2.1 A/AA violations on all 7 routes in light and dark mode.
+- Visual checks in a real browser at 1024 px and 375 px (dark): no overflow, readable contrast, banner wraps.
+- Issues the tests found and fixed: card titles weren't headings; completed calendar items failed contrast (opacity); calendar cell `aria-label` hid content from screen readers; `SidebarInset` overflowed (`min-width: auto`); a nested `<main>`; selects and inputs rendered empty before hydration; `usePathname` blocked prerendering on dynamic routes.
 
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).

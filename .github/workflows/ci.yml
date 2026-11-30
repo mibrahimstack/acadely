@@ -26,6 +26,29 @@ jobs:
       - run: npm test
       - run: npm run build -w @acadely/web
 
+  e2e:
+    # Browser tests (Playwright + axe) against a production build of the web app.
+    runs-on: ubuntu-latest
+    needs: [typescript]
+    env:
+      AI_ENGINE_TOKEN: ci-placeholder-token-not-a-secret-0000000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run test:e2e -w @acadely/web
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+
   python:
     runs-on: ubuntu-latest
     defaults:

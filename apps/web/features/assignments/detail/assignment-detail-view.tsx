@@ -1,0 +1,264 @@
+"use client";
+
+import type { Ambiguity, AssignmentDetail, CourseSummary } from "@acadely/shared-types";
+import { CheckCheck, ExternalLink, ShieldAlert, Unlink } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { RelativeTime } from "@/features/workspace/relative-time";
+import { isOpen } from "@/lib/time/deadline";
+import { CourseTag, DueLabel, SourceStatusBadge, StatusBadge, VerificationBadge } from "../badges";
+import { AttachmentsPanel, ValidationPanel } from "./checks-panel";
+import { ConflictsPanel } from "./conflicts-panel";
+import { InstructionsPanel } from "./instructions-panel";
+import { TaskPlan } from "./task-plan";
+
+const providerName = {
+  google_classroom: "Google Classroom",
+  gmail: "Gmail",
+  manual: "Added manually",
+} as const;
+
+export function AssignmentDetailView({
+  initial,
+  course,
+  basePath,
+  now,
+  timezone,
+  demo,
+}: {
+  initial: AssignmentDetail;
+  course: CourseSummary | undefined;
+  basePath: string;
+  now: string;
+  timezone: string;
+  /** In demo mode, changes stay in this browser tab and the UI says so. */
+  demo: boolean;
+}) {
+  const [a, setA] = useState(initial);
+  const [reviewed, setReviewed] = useState(false);
+  const [clarifying, setClarifying] = useState<Ambiguity | null>(null);
+  const [clarification, setClarification] = useState("");
+  const [clarifications, setClarifications] = useState<{ question: string; answer: string }[]>([]);
+  const saved = (what: string) =>
+    toast.success(what, { description: demo ? "Demo mode: this change isn’t saved." : undefined });
+
+  const toggleTask = (id: string, done: boolean) => {
+    setA((cur) => {
+      const tasks = cur.tasks.map((t) =>
+        t.id === id ? { ...t, status: done ? ("done" as const) : ("todo" as const) } : t,
+      );
+      return {
+        ...cur,
+        tasks,
+        taskProgress: {
+          done: tasks.filter((t) => t.status === "done").length,
+          total: tasks.length,
+        },
+      };
+    });
+    saved(done ? "Task completed" : "Task reopened");
+  };
+
+  const resolveConflict = (conflictId: string, index: number) => {
+    const chosen = a.conflicts.find((c) => c.id === conflictId)?.candidates[index];
+    setA((cur) => ({
+      ...cur,
+      conflicts: cur.conflicts.map((c) =>
+        c.id === conflictId ? { ...c, status: "resolved" as const } : c,
+      ),
+    }));
+    saved(`Using: ${chosen?.value ?? "selected value"}`);
+  };
+
+  const submitClarification = () => {
+    if (!clarifying || !clarification.trim()) return;
+    setClarifications((xs) => [
+      ...xs,
+      { question: clarifying.question, answer: clarification.trim() },
+    ]);
+    setClarifying(null);
+    setClarification("");
+    saved("Clarification recorded as student-provided evidence");
+  };
+
+  const injection = a.analysis?.injectionWarning;
+  const requirements = a.analysis?.requirements ?? [];
+
+  return (
+    <div className="space-y-6">
+      <Breadcrumb>
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbLink asChild>
+              <Link href={`${basePath}/assignments`}>Assignments</Link>
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbPage className="max-w-64 truncate">{a.title}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+
+      <header className="space-y-3">
+        <CourseTag course={course} />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <h1 className="text-2xl font-semibold tracking-tight">{a.title}</h1>
+          <div className="flex shrink-0 gap-2">
+            {a.source.url ? (
+              <Button asChild variant="outline" size="sm">
+                <a href={a.source.url} target="_blank" rel="noreferrer">
+                  Open in {providerName[a.source.provider]} <ExternalLink />
+                </a>
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant={reviewed ? "secondary" : "default"}
+              onClick={() => {
+                setReviewed((r) => !r);
+                saved(reviewed ? "Review mark removed" : "Marked as reviewed by you");
+              }}
+              aria-pressed={reviewed}
+            >
+              <CheckCheck /> {reviewed ? "Reviewed" : "Mark reviewed"}
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={a.status} />
+          <VerificationBadge status={a.verificationStatus} />
+          <SourceStatusBadge status={a.sourceStatus} />
+          {a.maxPoints !== null ? (
+            <span className="text-muted-foreground text-sm">· {a.maxPoints} points</span>
+          ) : null}
+        </div>
+        <DueLabel
+          due={a.due}
+          now={now}
+          timezone={timezone}
+          open={isOpen(a.status) && a.sourceStatus === "available"}
+        />
+        <p className="text-muted-foreground text-xs">
+          Source: {providerName[a.source.provider]} · version {a.source.version} · updated by the
+          source <RelativeTime iso={a.source.providerUpdatedAt} now={now} /> · retrieved{" "}
+          <RelativeTime iso={a.source.retrievedAt} now={now} />
+        </p>
+      </header>
+
+      {a.sourceStatus === "unavailable" ? (
+        <Alert>
+          <Unlink />
+          <AlertTitle>No longer in Google Classroom</AlertTitle>
+          <AlertDescription>
+            This coursework was removed or hidden. Acadely shows the last version it retrieved and
+            won’t send reminders for it.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {injection ? (
+        <Alert className="border-warning/40">
+          <ShieldAlert className="text-warning" />
+          <AlertTitle>Instructions aimed at AI were found and ignored</AlertTitle>
+          <AlertDescription>{injection}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <ConflictsPanel conflicts={a.conflicts} onResolve={resolveConflict} />
+
+      <Tabs defaultValue="instructions" className="gap-4">
+        <TabsList>
+          <TabsTrigger value="instructions">Instructions</TabsTrigger>
+          <TabsTrigger value="plan">
+            Task plan{a.tasks.length ? ` (${a.taskProgress.done}/${a.taskProgress.total})` : ""}
+          </TabsTrigger>
+          <TabsTrigger value="checks">Checks &amp; files</TabsTrigger>
+        </TabsList>
+        <TabsContent value="instructions" className="space-y-4">
+          <InstructionsPanel
+            description={a.originalDescription}
+            analysis={a.analysis}
+            onClarify={setClarifying}
+          />
+          {clarifications.length ? (
+            <Alert>
+              <CheckCheck />
+              <AlertTitle>Your clarifications</AlertTitle>
+              <AlertDescription>
+                <ul className="list-disc space-y-1 pl-4">
+                  {clarifications.map((c, i) => (
+                    <li key={i}>
+                      <span className="text-foreground">{c.answer}</span>
+                      <span className="text-muted-foreground"> (for: {c.question})</span>
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="plan">
+          <TaskPlan tasks={a.tasks} requirements={requirements} onToggle={toggleTask} />
+        </TabsContent>
+        <TabsContent value="checks" className="grid gap-6 lg:grid-cols-2">
+          <ValidationPanel checks={a.analysis?.validation ?? []} />
+          <AttachmentsPanel attachments={a.attachments} />
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={clarifying !== null} onOpenChange={(o) => !o && setClarifying(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add a clarification</DialogTitle>
+            <DialogDescription>{clarifying?.question}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="clarification">Your answer</Label>
+            <Textarea
+              id="clarification"
+              value={clarification}
+              onChange={(e) => setClarification(e.target.value)}
+              placeholder="e.g. The instructor confirmed APA 7th edition in class."
+              maxLength={1000}
+            />
+            <p className="text-muted-foreground text-xs">
+              Stored as evidence you provided, clearly labeled as coming from you rather than the
+              instructor.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClarifying(null)}>
+              Cancel
+            </Button>
+            <Button onClick={submitClarification} disabled={!clarification.trim()}>
+              Save clarification
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -5,6 +5,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -49,72 +56,88 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Acadely palette: deep indigo primary, soft violet accent, cool neutrals.
+     Text tokens meet WCAG AA (4.5:1) on their intended backgrounds. */
+  --background: oklch(0.992 0.002 270);
+  --foreground: oklch(0.2 0.02 270);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.02 270);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --popover-foreground: oklch(0.2 0.02 270);
+  --primary: oklch(0.49 0.2 273);
+  --primary-foreground: oklch(0.985 0.005 270);
+  --secondary: oklch(0.962 0.008 270);
+  --secondary-foreground: oklch(0.28 0.03 270);
+  --muted: oklch(0.965 0.006 270);
+  --muted-foreground: oklch(0.49 0.02 270);
+  --accent: oklch(0.955 0.022 292);
+  --accent-foreground: oklch(0.38 0.15 292);
+  --destructive: oklch(0.56 0.21 25);
+  --destructive-soft: oklch(0.965 0.025 25);
+  --success: oklch(0.47 0.12 155);
+  --success-soft: oklch(0.965 0.035 155);
+  --warning: oklch(0.5 0.12 65);
+  --warning-soft: oklch(0.97 0.05 85);
+  --info: oklch(0.45 0.17 292);
+  --info-soft: oklch(0.96 0.025 292);
+  --border: oklch(0.915 0.008 270);
+  --input: oklch(0.9 0.01 270);
+  --ring: oklch(0.6 0.17 273);
+  --chart-1: oklch(0.55 0.2 273);
+  --chart-2: oklch(0.6 0.18 300);
+  --chart-3: oklch(0.65 0.12 190);
+  --chart-4: oklch(0.75 0.15 75);
+  --chart-5: oklch(0.63 0.19 15);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.982 0.004 270);
+  --sidebar-foreground: oklch(0.25 0.02 270);
+  --sidebar-primary: oklch(0.49 0.2 273);
+  --sidebar-primary-foreground: oklch(0.985 0.005 270);
+  --sidebar-accent: oklch(0.945 0.014 272);
+  --sidebar-accent-foreground: oklch(0.22 0.03 270);
+  --sidebar-border: oklch(0.92 0.008 270);
+  --sidebar-ring: oklch(0.6 0.17 273);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: oklch(0.155 0.012 272);
+  --foreground: oklch(0.965 0.005 270);
+  --card: oklch(0.195 0.014 272);
+  --card-foreground: oklch(0.965 0.005 270);
+  --popover: oklch(0.205 0.015 272);
+  --popover-foreground: oklch(0.965 0.005 270);
+  --primary: oklch(0.7 0.15 275);
+  --primary-foreground: oklch(0.17 0.03 272);
+  --secondary: oklch(0.255 0.016 272);
+  --secondary-foreground: oklch(0.93 0.008 270);
+  --muted: oklch(0.245 0.014 272);
+  --muted-foreground: oklch(0.72 0.015 270);
+  --accent: oklch(0.29 0.05 292);
+  --accent-foreground: oklch(0.9 0.06 292);
+  --destructive: oklch(0.7 0.17 22);
+  --destructive-soft: oklch(0.3 0.07 22 / 45%);
+  --success: oklch(0.78 0.13 155);
+  --success-soft: oklch(0.3 0.06 155 / 45%);
+  --warning: oklch(0.82 0.13 80);
+  --warning-soft: oklch(0.32 0.06 75 / 45%);
+  --info: oklch(0.8 0.1 292);
+  --info-soft: oklch(0.3 0.06 292 / 45%);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.62 0.15 275);
+  --chart-1: oklch(0.7 0.15 275);
+  --chart-2: oklch(0.72 0.14 300);
+  --chart-3: oklch(0.75 0.1 190);
+  --chart-4: oklch(0.8 0.13 75);
+  --chart-5: oklch(0.72 0.16 15);
+  --sidebar: oklch(0.175 0.013 272);
+  --sidebar-foreground: oklch(0.93 0.008 270);
+  --sidebar-primary: oklch(0.7 0.15 275);
+  --sidebar-primary-foreground: oklch(0.17 0.03 272);
+  --sidebar-accent: oklch(0.25 0.02 272);
+  --sidebar-accent-foreground: oklch(0.965 0.005 270);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.15 275);
 }
 
 @layer base {
@@ -130,5 +153,27 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Scroll-driven reveal (progressive enhancement). Content is always visible by default;
+   browsers with scroll-driven animations fade it in as it enters the viewport. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

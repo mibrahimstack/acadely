@@ -2,7 +2,7 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Project status: Phase 1 (project initialization) is complete and verified, including with Docker.** The monorepo, web app, worker, AI engine, shared packages, Docker Compose and CI exist and pass their checks. No product features exist yet: there is no Google sign-in and no assignment data. See [docs/roadmap.md](docs/roadmap.md).
+> **Project status: Phase 2 (UI foundation) is complete.** The full interface runs in a clearly labeled demo with sample data at `/demo`. There is no Google sign-in or real assignment data yet; that starts in Phase 3. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Why
 Students spread across several courses have to check Classroom, email and attached documents every day to know what is due and what is actually being asked of them. Acadely does that checking continuously and shows, for every piece of information, **where it came from**.
@@ -102,6 +102,11 @@ cd services/ai-engine
 .venv/Scripts/python -m mypy app tests
 .venv/Scripts/python -m pytest
 ```
+Browser tests (Playwright + axe accessibility checks) run against a production build:
+```bash
+cd apps/web && npx playwright install chromium   # once
+npm run test:e2e -w @acadely/web
+```
 MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside `packages/database`, against `docker compose up -d`. See [docs/testing.md](docs/testing.md).
 
 ## Windows notes
@@ -109,7 +114,7 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 - Ctrl-C on the npm scripts may leave a `next`/`tsx` child process running on Windows. Free the port with `netstat -ano | findstr :3000` and then `taskkill /PID <pid> /F`.
 
 ## Documentation
-[Architecture](docs/architecture.md) · [Database](docs/database.md) · [API reference](docs/api-reference.md) · [Google integration](docs/google-integration.md) · [Security](docs/security.md) · [Testing](docs/testing.md) · [Roadmap & risks](docs/roadmap.md) · [Implementation log](docs/implementation-log.md)
+[Architecture](docs/architecture.md) · [Database](docs/database.md) · [API reference](docs/api-reference.md) · [Google integration](docs/google-integration.md) · [Security](docs/security.md) · [Frontend](docs/frontend.md) · [Testing](docs/testing.md) · [Roadmap & risks](docs/roadmap.md) · [Implementation log](docs/implementation-log.md)
 
 ## Known limitations
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.

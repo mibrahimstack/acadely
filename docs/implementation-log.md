@@ -57,3 +57,25 @@
 - Fixed: `web.Dockerfile` didn't copy `infrastructure/scripts`, which the build script needs. `ai-engine/app/config.py` raised `IndexError` in the container because the root `.env` lookup assumed the checkout's folder depth; it is now optional, with tests for both layouts.
 
 **Phase 1 acceptance:** met. Remaining unverified: the GitHub Actions run (no remote yet).
+
+## 2026-11-30 — Phase 2: UI foundation
+**Done**
+- Design system: indigo/violet oklch tokens with semantic success, warning, info and destructive (plus soft variants), light and dark themes, a brand mark, and 25 shadcn/ui components (Radix).
+- View models for the API and UI (`packages/shared-types/src/academic.ts`), and a settings schema shared with the future `PATCH /api/settings` (`packages/validation/src/settings.ts`).
+- Time handling (`lib/time`): exact vs. date-only deadlines, overdue rules, Monday-start calendar grids, and a time-zone cookie flow with manual override.
+- Pages: landing, sign-in (permission explanation), and the demo workspace (dashboard, assignments, assignment detail, calendar, settings). Plus a not-found page, skeletons, empty states, toasts, a confirmation-style dialog and a skip link.
+- Assignment detail: original text with evidence highlighting next to the AI interpretation, missing fields, ambiguities with student clarification, conflict resolution, task plan (required vs. labeled suggestions, estimates labeled), validation checks and file status.
+- Playwright + axe E2E suite, added to CI as an `e2e` job. Details in docs/testing.md and docs/frontend.md.
+
+**Decisions and deviations**
+- **Demo lives only under `/demo`.** There are no `/app` routes until Phase 3 (no sign-in exists, so they would have nothing honest to show). Feature components take props, so Phase 3 adds thin pages.
+- **"Continue with Google" is disabled, with an explanation**, rather than a button that does nothing.
+- **Removed the `motion` package** (listed in the brief's stack). Its JS entry animations rendered content at `opacity: 0` in server HTML, invisible until hydration and entirely without JS. CSS-only animation (tw-animate-css + scroll-driven `.reveal`) does the job with no hidden content. It can be re-added when an interaction genuinely needs it.
+- **Local edits to shadcn components:** `CardTitle` renders a heading; `use-mobile` uses `useSyncExternalStore`. Both are marked in the code.
+- **404 status for unknown dynamic ids:** with Cache Components + Partial Prefetching, unknown `/demo/assignments/[id]` pages return 200 + `noindex` with the not-found UI (documented Next.js behavior). `ensureStatic = "navigation"` would force a 404, but it requires a fully static route, and this page reads a cookie. Top-level unknown routes return 404.
+- Reminder configuration lives in Settings (lead time). Scheduling arrives in Phase 8. Email notifications are shown, disabled and labeled "Phase 8".
+
+**Not done / not verified**
+- No real data path. Every page except `/api/health` runs on demo data until Phase 3.
+- Pages for Courses, Assistant and Activity are not built (Phases 3, 7 and 6).
+- E2E has run locally only; the CI run awaits a GitHub remote.
