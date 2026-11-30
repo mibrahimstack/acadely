@@ -27,7 +27,7 @@ export function listAudit(db: Db, userId: ObjectId, limit = 50): Promise<AuditLo
   return db
     .collection<AuditLogDoc>("auditLogs")
     .find({ userId })
-    .sort({ timestamp: -1 })
+    .sort({ timestamp: -1, _id: -1 })
     .limit(limit)
     .toArray();
 }
@@ -74,5 +74,7 @@ export async function finishSyncRun(
 }
 
 export function latestSyncRun(db: Db, userId: ObjectId): Promise<SyncRunDoc | null> {
-  return db.collection<SyncRunDoc>("syncRuns").findOne({ userId }, { sort: { startedAt: -1 } });
+  return db
+    .collection<SyncRunDoc>("syncRuns")
+    .findOne({ userId }, { sort: { startedAt: -1, _id: -1 } });
 }

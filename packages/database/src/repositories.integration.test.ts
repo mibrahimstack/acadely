@@ -238,13 +238,14 @@ describe.skipIf(!enabled)("repositories (real MongoDB)", () => {
 
   it("records audit entries with the actor", async () => {
     const userId = new ObjectId();
-    await recordAudit(db, { userId, action: "auth.signed_in", actor: "student" });
-    await recordAudit(db, {
-      userId,
-      action: "sync.courses.completed",
-      actor: "system",
-      metadata: { courses: 3 },
-    });
+    // Same millisecond on purpose (happened on fast CI): order must still be newest first.
+    const sameInstant = new Date("2026-12-01T09:00:00.000Z");
+    await recordAudit(db, { userId, action: "auth.signed_in", actor: "student" }, sameInstant);
+    await recordAudit(
+      db,
+      { userId, action: "sync.courses.completed", actor: "system", metadata: { courses: 3 } },
+      sameInstant,
+    );
     const log = await listAudit(db, userId);
     expect(log.map((e) => [e.action, e.actor])).toEqual([
       ["sync.courses.completed", "system"],

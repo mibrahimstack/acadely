@@ -15,7 +15,11 @@ export async function exportUserData(db: Db, userId: ObjectId) {
       .collection<CourseDoc>("courses")
       .find({ userId }, { projection: { raw: 0 } })
       .toArray(),
-    db.collection<AuditLogDoc>("auditLogs").find({ userId }).sort({ timestamp: -1 }).toArray(),
+    db
+      .collection<AuditLogDoc>("auditLogs")
+      .find({ userId })
+      .sort({ timestamp: -1, _id: -1 })
+      .toArray(),
   ]);
   return {
     exportedAt: new Date().toISOString(),
