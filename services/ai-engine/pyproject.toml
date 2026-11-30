@@ -3,6 +3,7 @@ name = "acadely-ai-engine"
 version = "0.1.0"
 description = "Acadely AI engine: document parsing, LangGraph workflows and course-aware retrieval."
 requires-python = ">=3.13,<3.14"
+license = "MIT"
 dependencies = [
     "fastapi==0.165.0",
     "pydantic==2.14.4",

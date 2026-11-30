@@ -120,3 +120,6 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.
 - Attachments are analyzed only when the student grants access to the file (or uploads it). Inaccessible files are reported as such.
 - Schools can block third-party access to Classroom. In that case Acadely shows the error and offers manual upload.
+
+## License
+[MIT](LICENSE). Third-party dependencies keep their own licenses. Note that PyMuPDF, planned for document parsing in Phase 5, is AGPL-licensed; see the risk register in [docs/roadmap.md](docs/roadmap.md).
