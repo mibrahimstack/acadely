@@ -1,0 +1,51 @@
+import { getAssignment, listAssignmentVersions } from "@acadely/database";
+import { ObjectId } from "mongodb";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { assignmentDetail, historyEntries } from "@/features/app/assignment-views";
+import { getAssignmentsData, getLiveContext } from "@/features/app/live-context";
+import { AssignmentDetailView } from "@/features/assignments/detail/assignment-detail-view";
+import { DetailSkeleton } from "@/features/workspace/skeletons";
+import { appDb } from "@/lib/server/db";
+
+export const metadata: Metadata = { title: "Assignment" };
+
+/**
+ * Ownership is enforced by the query ({ _id, userId }): another student's id simply isn't
+ * found. Unknown ids render the not-found UI (200 + noindex, as for the demo; see frontend.md).
+ */
+async function AssignmentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!ObjectId.isValid(id)) notFound();
+  const [{ user, now, timezone }, { courses }] = await Promise.all([
+    getLiveContext(),
+    getAssignmentsData(),
+  ]);
+  const db = await appDb();
+  const assignmentId = new ObjectId(id);
+  const doc = await getAssignment(db, user._id, assignmentId);
+  if (!doc) notFound();
+  const versions = await listAssignmentVersions(db, user._id, assignmentId);
+  const detail = assignmentDetail(doc);
+  return (
+    <AssignmentDetailView
+      key={detail.id}
+      initial={detail}
+      course={courses.find((c) => c.id === detail.courseId)}
+      basePath="/app"
+      now={now}
+      timezone={timezone}
+      demo={false}
+      history={historyEntries(versions, new Date(now), timezone)}
+    />
+  );
+}
+
+export default function Page({ params }: PageProps<"/app/assignments/[id]">) {
+  return (
+    <Suspense fallback={<DetailSkeleton />}>
+      <AssignmentDetailPage params={params} />
+    </Suspense>
+  );
+}

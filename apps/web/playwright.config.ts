@@ -25,7 +25,9 @@ export default defineConfig({
     // Not /api/health: it correctly answers 503 when data stores are down, which UI tests don't need.
     url: `http://localhost:${PORT}/`,
     // APP_URL must match the origin the browser uses, or the CSRF origin check (correctly) rejects writes.
-    env: { APP_URL: `http://localhost:${PORT}` },
+    // Tests never call Google, so run without OAuth credentials even if the developer's .env has
+    // them: results must not depend on who runs the suite. (Real env values override .env.)
+    env: { APP_URL: `http://localhost:${PORT}`, GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" },
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,
   },

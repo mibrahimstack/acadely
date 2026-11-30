@@ -17,8 +17,7 @@ export interface NavItem {
 export type WorkspaceSpace = "demo" | "app";
 
 /**
- * Only pages that exist are listed. In the signed-in app, Assignments and Calendar join
- * when assignment sync lands (Phase 4); Assistant and Activity in Phases 7 and 6.
+ * Only pages that exist are listed. Assistant and Activity join in Phases 7 and 6.
  */
 export const workspaceNav: Record<WorkspaceSpace, NavItem[]> = {
   demo: [
@@ -29,6 +28,8 @@ export const workspaceNav: Record<WorkspaceSpace, NavItem[]> = {
   ],
   app: [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+    { label: "Assignments", href: "/assignments", icon: ListChecks },
+    { label: "Calendar", href: "/calendar", icon: CalendarDays },
     { label: "Courses", href: "/courses", icon: GraduationCap },
     { label: "Settings", href: "/settings", icon: Settings },
   ],

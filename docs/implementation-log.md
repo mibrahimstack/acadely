@@ -108,3 +108,25 @@
 - **Fixed:** Google returned `classroom.student-submissions.me.readonly` for the granted coursework scope, so Acadely showed coursework as "not granted" and would have blocked Phase 4. It's now treated as an alias, with a regression test using the real scope string.
 - **Fixed:** an E2E deletion test could leave its fixture user behind on failure; it's now registered for cleanup. The leaked fixture data was removed from the local database.
 - Setup lessons for the README: Google Cloud needs a personal account ("No organization") when the school account can't create projects; the school account goes in **Test users**. On Windows, answer **Y** to "Terminate batch job", and run web and worker in separate windows.
+
+## 2026-12-01 — Phase 4: Assignment sync
+**Done**
+- `packages/google`: `listMySubmissions` (one call per course), `normalizeCourseWork`, `normalizeDue` (UTC, no invented times), `submissionStatus`.
+- `packages/security`: `canonicalJson` and `contentHash` (key-order-independent SHA-256).
+- `packages/database`: versioned `syncCourseAssignments` (immutable source versions with field diffs; detected, updated, deadline_changed, removed and restored events; race-safe), assignment queries, sync runs with `classroom` scope, `partial` status and named counts.
+- Worker: `runClassroomSync` (courses → coursework + submissions, per-course failure isolation, retry semantics) and a `schedule-syncs` maintenance job every `SYNC_INTERVAL_MINUTES`.
+- Web: real `/app/assignments`, `/app/assignments/[id]` (change history), `/app/calendar`, dashboard with real data and an activity feed from the audit log; assignment API routes.
+
+**Decisions**
+- Coursework content changes reset `verificationStatus` to `pending`, because an analysis of an old version must not be shown as current (Phase 5).
+- A first sync logs one summary instead of N "detected" events; later syncs log individual changes.
+- Audit metadata holds field names and dates only, never assignment text.
+- The real app hides demo-only interactions (Mark reviewed) until they can be persisted, and shows "Awaiting analysis" instead of "Needs your review: 0".
+- Playwright's server runs without Google credentials (determinism).
+
+**Verified on real data:** 34 courses, 109 assignments, 10.4 s; idempotent re-sync (109 unchanged, 0 new versions); background schedule ran on its own; the omitted-minutes `dueTime` shape was seen and handled.
+
+**Not done**
+- Announcements and course materials are not synced yet (Phase 7 needs materials; announcements with Gmail in Phase 9).
+- Deadline-change notifications to the student come in Phase 8 (the events exist and are audited).
+- Server-side filtering and pagination for `/api/assignments`.

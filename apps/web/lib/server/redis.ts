@@ -1,5 +1,5 @@
 import "server-only";
-import { bullConnection, queueNames, type CourseSyncJob } from "@acadely/queue";
+import { bullConnection, queueNames, type ClassroomSyncJob } from "@acadely/queue";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { serverEnv } from "./env";
@@ -7,7 +7,7 @@ import { serverEnv } from "./env";
 /** One Redis client and one sync-queue producer per server process (cached across HMR). */
 const g = globalThis as unknown as {
   __acadelyRedis?: Redis;
-  __acadelySyncQueue?: Queue<CourseSyncJob>;
+  __acadelySyncQueue?: Queue<ClassroomSyncJob>;
 };
 
 export function redis(): Redis {
@@ -22,8 +22,8 @@ export function redis(): Redis {
   return g.__acadelyRedis;
 }
 
-export function syncQueue(): Queue<CourseSyncJob> {
-  g.__acadelySyncQueue ??= new Queue<CourseSyncJob>(queueNames.sync, {
+export function syncQueue(): Queue<ClassroomSyncJob> {
+  g.__acadelySyncQueue ??= new Queue<ClassroomSyncJob>(queueNames.sync, {
     connection: bullConnection(serverEnv().REDIS_URL),
   });
   return g.__acadelySyncQueue;

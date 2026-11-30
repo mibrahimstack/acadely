@@ -152,3 +152,80 @@ test.describe("signed-in accessibility", () => {
     });
   }
 });
+
+test.describe("signed-in assignments (Phase 4)", () => {
+  test("lists synced assignments with their real due dates", async ({ page, context }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    await page.goto("/app/assignments");
+    await expect(page.getByRole("heading", { name: "Seeded lab report" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Seeded problem set" })).toBeVisible();
+    await expect(page.getByText("2 of 2 assignments")).toBeVisible();
+  });
+
+  test("detail shows the original instructions, attachments and the change history", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded lab report" }).click();
+    await expect(page.getByText("Seeded instructions for Seeded lab report.")).toBeVisible();
+    // Real app: no review button until reviews can be saved (Phase 5).
+    await expect(page.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
+    await page.getByRole("tab", { name: /Change history/ }).click();
+    await expect(page.getByText(/Due date changed: .*Jan 10.*→.*Jan 12/)).toBeVisible();
+    await expect(page.getByText("First seen in Classroom")).toBeVisible();
+    await page.getByRole("tab", { name: /Checks/ }).click();
+    await expect(page.getByText("spec.pdf")).toBeVisible();
+  });
+
+  test("dashboard says assignments are awaiting analysis instead of 'nothing to review'", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    await page.goto("/app/dashboard");
+    await expect(page.getByText("Awaiting analysis")).toBeVisible();
+    await expect(page.getByText(/haven’t been analyzed yet/)).toBeVisible();
+    await expect(page.getByText("Tasks done")).toHaveCount(0);
+  });
+
+  test("another student's assignment can't be opened", async ({ page, context, browser }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    const res = await page.request.get("/api/assignments");
+    const [first] = (await res.json()).items as { id: string }[];
+    // A second, unrelated student tries the first student's assignment id.
+    const other = await browser.newContext();
+    seeded.push(await seedStudent(other, { connected: true }));
+    const peek = await other.request.get(`/api/assignments/${first?.id}`);
+    expect(peek.status()).toBe(404);
+    const otherPage = await other.newPage();
+    await otherPage.goto(`/app/assignments/${first?.id}`);
+    await expect(otherPage.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await other.close();
+  });
+
+  for (const path of ["/app/assignments", "/app/calendar"]) {
+    test(`${path} has no WCAG 2.1 A/AA violations`, async ({ page, context }) => {
+      seeded.push(
+        await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+      );
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .exclude("nextjs-portal")
+        .analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+    });
+  }
+});

@@ -54,17 +54,17 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 | POST | `/api/courses/sync` | (CSRF) `202 { queued: true }`. Deduplicated per user per minute. `422 INTEGRATION_NOT_CONNECTED` or `SCOPE_NOT_GRANTED` with an explanation. Rate limited (10/min). |
 | GET | `/api/courses/:id` | Phase 4 (with assignment counts). |
 
-## Assignments (Phase 4–5)
+## Assignments (✅ read + sync implemented, Phase 4; analysis Phase 5)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/assignments` | Filters: `courseId`, `status`, `verificationStatus`, `dueFrom`, `dueTo`, `overdue=true`, `q`. Sort: `due`, `updated`, `title`. |
-| GET | `/api/assignments/:id` | Assignment + `originalDescription` + `sourceMetadata` + `currentSourceVersion` + open `conflicts` |
-| GET | `/api/assignments/:id/versions` | Source version history with field diffs |
-| POST | `/api/assignments/sync` | Alias of the course sync; `202` |
-| GET | `/api/assignments/:id/analysis` | Latest `AssignmentAnalysis` with requirements and evidence spans, or `404` if none |
-| POST | `/api/assignments/:id/analyze` | `202 { executionId }`. Idempotent per source version: returns the existing execution if one is already running or finished for that version, unless `{ force: true }`. |
-| POST | `/api/assignments/:id/clarifications` | `{ field, value, note }` → stored as `student_clarification` evidence |
-| POST | `/api/conflicts/:id/resolve` | `{ candidateIndex } \| { customValue }` |
+| GET | `/api/assignments` | `{ items: Assignment[], nextCursor: null }`, all of the student's assignments. Filtering and sorting happen client-side for now; server-side filters come when lists grow. |
+| GET | `/api/assignments/:id` | Assignment + `originalDescription` + `attachments`. `404` if unknown **or owned by another student** (no existence leak). `analysis`, `tasks` and `conflicts` stay empty until Phases 5–6. |
+| GET | `/api/assignments/:id/versions` | `{ items: [{ version, contentHash, retrievedAt, providerUpdatedAt, diff }] }`, newest first. The raw payload is omitted. |
+| POST | `/api/assignments/sync` | Alias of `POST /api/courses/sync` (one sync covers courses and coursework). `202`. |
+| GET | `/api/assignments/:id/analysis` | Phase 5 |
+| POST | `/api/assignments/:id/analyze` | Phase 5. `202 { executionId }`, idempotent per source version. |
+| POST | `/api/assignments/:id/clarifications` | Phase 5. `{ field, value, note }` → stored as `student_clarification` evidence. |
+| POST | `/api/conflicts/:id/resolve` | Phase 9 (Gmail vs. Classroom) |
 
 ### Assignment (response shape, abridged)
 ```ts

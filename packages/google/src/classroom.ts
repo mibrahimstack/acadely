@@ -56,6 +56,21 @@ export interface ClassroomCourseWork {
   [key: string]: unknown;
 }
 
+export type SubmissionState = "NEW" | "CREATED" | "TURNED_IN" | "RETURNED" | "RECLAIMED_BY_STUDENT";
+
+/** studentSubmissions resource (fields Acadely uses; the rest stays in the raw payload). */
+export interface ClassroomSubmission {
+  id: string;
+  courseId: string;
+  courseWorkId: string;
+  state?: SubmissionState;
+  late?: boolean;
+  assignedGrade?: number;
+  updateTime?: string;
+  alternateLink?: string;
+  [key: string]: unknown;
+}
+
 export interface ClassroomClientOptions {
   accessToken: string;
   fetch?: typeof fetch;
@@ -85,6 +100,18 @@ export class ClassroomClient {
       `/courses/${encodeURIComponent(courseId)}/courseWork`,
       new URLSearchParams(),
       "courseWork",
+    );
+  }
+
+  /**
+   * The requesting student's own submissions for all coursework in a course, in one call
+   * (courseWorkId "-" and userId "me", per the studentSubmissions.list reference).
+   */
+  listMySubmissions(courseId: string): Promise<ClassroomSubmission[]> {
+    return this.listAll<ClassroomSubmission>(
+      `/courses/${encodeURIComponent(courseId)}/courseWork/-/studentSubmissions`,
+      new URLSearchParams({ userId: "me" }),
+      "studentSubmissions",
     );
   }
 

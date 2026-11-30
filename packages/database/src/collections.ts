@@ -78,6 +78,7 @@ export const collections = {
       },
       { key: { userId: 1, "due.instant": 1 }, name: "user_due" },
       { key: { userId: 1, courseId: 1, status: 1 }, name: "user_course_status" },
+      { key: { userId: 1, provider: 1, providerCourseId: 1 }, name: "user_provider_course" },
       { key: { title: "text" }, name: "title_text" },
     ],
   }),

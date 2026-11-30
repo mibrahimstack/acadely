@@ -11,12 +11,15 @@ import { relativeTimeLabel } from "@/features/workspace/relative-time";
 import { apiFetch, ApiRequestError } from "@/lib/client/api";
 
 export interface SyncRun {
-  status: "running" | "succeeded" | "failed";
+  status: "running" | "succeeded" | "partial" | "failed";
   trigger: string;
   startedAt: string;
   finishedAt: string | null;
-  counts: { courses: number; created: number; updated: number; unavailable: number } | null;
+  /** "courses" for Phase 3 runs; "classroom" when coursework was synced too. */
+  scope: "courses" | "classroom";
+  counts: Record<string, number> | null;
   errorCategory: string | null;
+  coursesFailed: number;
 }
 
 const POLL_MS = 2_000;
@@ -98,7 +101,7 @@ export function SyncPanel({
             Still queued after a minute. Is the worker running? (npm run dev:worker)
           </span>
         ) : syncing ? (
-          "Fetching your courses from Google Classroom…"
+          "Syncing courses and assignments from Google Classroom…"
         ) : run ? (
           <LastRun run={run} now={now} />
         ) : (
@@ -111,12 +114,27 @@ export function SyncPanel({
 
 function LastRun({ run, now }: { run: SyncRun; now: string }) {
   const when = relativeTimeLabel(run.finishedAt ?? run.startedAt, now);
-  if (run.status === "succeeded" && run.counts) {
+  if ((run.status === "succeeded" || run.status === "partial") && run.counts) {
+    const c = (k: string) => run.counts?.[k] ?? 0;
+    const parts = [`${c("courses")} course${c("courses") === 1 ? "" : "s"}`];
+    if (run.scope === "classroom") {
+      const changes = [
+        c("assignmentsCreated") && `${c("assignmentsCreated")} new`,
+        c("assignmentsUpdated") && `${c("assignmentsUpdated")} updated`,
+        c("deadlineChanges") &&
+          `${c("deadlineChanges")} deadline change${c("deadlineChanges") === 1 ? "" : "s"}`,
+      ].filter(Boolean);
+      parts.push(changes.length ? `assignments: ${changes.join(", ")}` : "no assignment changes");
+    }
     return (
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex flex-wrap items-center gap-1.5">
         <CheckCircle2 className="text-success size-4" aria-hidden />
-        Synced {when}: {run.counts.courses} course{run.counts.courses === 1 ? "" : "s"}
-        {run.counts.unavailable ? `, ${run.counts.unavailable} no longer in Classroom` : ""}
+        Synced {when}: {parts.join("; ")}
+        {run.status === "partial" ? (
+          <span className="text-warning">
+            ({run.coursesFailed} course{run.coursesFailed === 1 ? "" : "s"} couldn’t be read)
+          </span>
+        ) : null}
       </span>
     );
   }

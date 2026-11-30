@@ -5,6 +5,8 @@ const workerEnvSchema = serverEnvSchema.extend({
   WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(4100),
   /** How often the maintenance heartbeat job runs; proves the scheduler → queue → worker path works. */
   WORKER_HEARTBEAT_MS: z.coerce.number().int().min(5_000).default(60_000),
+  /** Background Classroom sync interval per student. Minimum 5 minutes to respect Google quotas. */
+  SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

@@ -68,6 +68,12 @@ Status: Phase 2. This file grows with each phase. Evaluation datasets and metric
   - Bug found: an E2E fixture user leaked when the deletion test failed mid-run (it wasn't registered for cleanup). Fixed, and the leftover removed.
 - **Not verified:** real-Google revocation (Disconnect) and the CI run of the new jobs.
 
+## Phase 4 results (2026-12-01, local; MongoDB and Redis in Docker)
+- Unit: coursework normalization (UTC due dates, date-only, omitted TimeOfDay fields, impossible dates, leap day, ungraded, attachments, submission mapping) and canonical hashing.
+- MongoDB integration: database **33** (incl. 10 assignment-sync tests: detection, no false versions, diffs, deadline moves and removals, removal/restore, duplicates, **parallel syncs**, submission status, isolation), web **50**, worker **18** (incl. 11 Classroom-sync tests: full sync, deadline-change audit, partial course failure, no coursework scope, removed course, mid-run outage, token cases; and 2 scheduler tests).
+- E2E: **73 passed, 1 skipped**. New: assignments list, detail with change history (seeded v2), the "Awaiting analysis" dashboard, cross-student 404, axe on `/app/assignments` and `/app/calendar`. The test server now runs without Google credentials so results don't depend on the developer's `.env`.
+- **Real Classroom (manual):** see docs/google-integration.md §1a. 109 assignments synced; the second sync found 109 unchanged with no new versions.
+
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).
 - A test that has not been run is reported as *not run*, never as passing.

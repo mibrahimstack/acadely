@@ -22,16 +22,35 @@ Code: `packages/google/src/oauth.ts` (Google calls), `apps/web/lib/server/auth-s
 
 **Still unverified:** the refresh-token lifetime in Testing mode (commonly reported as 7 days for External apps). When it expires, sync gets `invalid_grant`, the account becomes `needs_reauth`, and the dashboard shows "Reconnect".
 
-## 1a. Course sync (implemented)
-`apps/worker/src/processors/course-sync.ts`, queue `sync`, job `sync-courses`. Triggered on sign-in and by "Sync now". Deduplicated per user per minute.
-- Refreshes the access token if it expires within 2 minutes, and retries once after a refresh if Classroom answers 401.
-- Lists courses with `studentId=me&courseStates=ACTIVE` (paginated). It never accepts a truncated listing; >50 pages raises an error.
-- Courses missing from a complete listing are marked `unavailable`, never deleted.
-- Failure handling:
-  - `invalid_grant` → account `needs_reauth`, no retries.
-  - `permission_denied` (missing scope or school block) → account `error`, no retries.
-  - Network, 429 and 5xx → BullMQ retries (4 attempts, exponential backoff).
-- Every run is recorded in `syncRuns`, and in `auditLogs` with actor `system`.
+## 1a. Classroom sync (implemented, Phase 4)
+`apps/worker/src/processors/classroom-sync.ts`, queue `sync`, job `sync-classroom` (the Phase 3 name `sync-courses` is still accepted).
+Triggers: sign-in, "Sync now", and a **background schedule** (every `SYNC_INTERVAL_MINUTES`, default 30, for every active account with a refresh token). Deduplicated per user per minute.
+
+1. **Token:** refresh if it expires within 2 minutes. Any Classroom 401 triggers one refresh and retry.
+2. **Courses:** `courses.list?studentId=me&courseStates=ACTIVE`. A failure here fails the run. Courses missing from the complete listing → `unavailable`, and their assignments too.
+3. **Coursework** (only if the coursework scope, or Google's alias for it, was granted). For each available course, 3 in parallel:
+   - `courses/{id}/courseWork` (students see PUBLISHED only)
+   - `courses/{id}/courseWork/-/studentSubmissions?userId=me` (all of the student's submissions in one call)
+4. **Normalization** (`packages/google/src/normalize-coursework.ts`): `dueDate`/`dueTime` are UTC.
+   - No `dueDate` → no deadline (never estimated).
+   - `dueDate` without `dueTime` → date-only. Acadely doesn't add 23:59 itself.
+   - Omitted fields inside `dueTime` are 0 (protobuf JSON), so `{hours: 17}` = 17:00.
+   - Impossible dates → no deadline (kept in `raw`).
+   - Zero or missing `maxPoints` = ungraded.
+   - Attachments are summarized by kind (Drive, YouTube, link, form); their content is read in Phase 5.
+5. **Status:** `TURNED_IN` → turned in, `RETURNED` → returned. `NEW`, `CREATED` and `RECLAIMED_BY_STUDENT` don't override the student's own progress (un-submitting resets "turned in" to "not started").
+6. **Versioning and change detection:** see [database.md](database.md) (assignments, sourceVersions).
+7. **Failure isolation:**
+   - One course failing (e.g. 403) → run `partial`, the others still sync, nothing in that course is marked removed.
+   - Network, 429 or 5xx in any course → the run fails as retryable and BullMQ retries the whole job. This is safe because everything is idempotent.
+   - `invalid_grant` → account `needs_reauth`.
+8. **Audit:** one summary entry per run. Individual `assignment.deadline_changed`, `updated`, `removed`, `restored` (and `detected` after the first full sync), with field names and dates only, never assignment text.
+
+**Verified with real Classroom data (2026-12-01):**
+- **First full sync:** 34 courses, 109 assignments (23 courses had coursework), 10.4 s, triggered by the background schedule, no course errors.
+- **Second sync:** 109 unchanged, **no new versions**, 9.3 s, so change detection produces no false edits.
+- **Due dates:** 96 exact, 13 with none, 0 date-only. Google sent `dueTime` as `{hours, minutes}` (89) and `{hours}` only (7), which confirms the omitted-field rule. 84 deadlines were 18:59 UTC (11:59 PM in UTC+5).
+- **Submissions:** 68 TURNED_IN, 29 RETURNED, 11 CREATED, 1 RECLAIMED_BY_STUDENT, mapped to 68 turned in, 29 returned, 12 not started.
 
 ## 2. Scopes
 
@@ -85,7 +104,7 @@ Classroom scopes are expected to be **sensitive**. Production use beyond test us
 
 **If sign-in fails:** `/signin?error=misconfigured` means the client ID, secret or redirect URI doesn't match. `access_denied` means consent was cancelled. `permission_denied` during sync means a scope was unticked or the school blocks third-party apps.
 
-## 5. Sync strategy
+## 5. Sync strategy (see §1a for what is implemented)
 - Default interval: every 30 minutes per connected account (configurable), plus on demand from the UI.
 - Quotas: requests are paginated with `pageSize`, retries use exponential backoff with jitter on `429`/`5xx`, and `403 PERMISSION_DENIED` is not retried and is surfaced.
 - Deleted or hidden coursework: absence from a *complete*, successful listing marks the item `unavailable`. A failed or partial listing never marks anything unavailable.

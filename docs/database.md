@@ -52,7 +52,7 @@ Indexes: `{ provider: 1, providerAccountId: 1 }` unique; `{ userId: 1 }`.
 `userId`, `connectedAccountId`, `provider`, `providerCourseId`, `name`, `section`, `description`, `teacherInformation` (`[{ name, providerUserId }]`, only when the API returns it), `sourceUrl` (Classroom `alternateLink`), `courseState`, `raw`, `lastSyncedAt`, `sourceStatus` (`available` \| `unavailable`).
 Indexes: `{ userId: 1, provider: 1, providerCourseId: 1 }` unique.
 
-### assignments
+### assignments *(✅ P4: implemented as below, plus `connectedAccountId`, `providerCourseId`, `materials`, `contentHash`, `submission` snapshot, `firstSeenAt`, `lastSyncedAt`; see `packages/database/src/types.ts`)*
 | Field | Type | Notes |
 |---|---|---|
 | userId, courseId | ObjectId | |
@@ -73,9 +73,18 @@ Indexes: `{ userId: 1, provider: 1, providerAssignmentId: 1 }` unique (dedupe); 
 
 > **Classroom due-time note (verified 2026-11-30, `CourseWork` reference):** `dueDate` and `dueTime` are in UTC. The documentation states that when `dueTime` is unset on work that has a `dueDate`, it is set to 23:59. We store exactly what the API returns and render it converted to the user's timezone with the UTC original available. We never synthesize a time ourselves.
 
-### ➕ sourceVersions
-Immutable snapshot of every distinct source payload: `userId`, `entityType`, `entityId`, `version`, `contentHash` (SHA-256 of canonical JSON), `raw`, `retrievedAt`, `providerUpdateTime`, `diff` (field-level, versus the previous version).
+### ➕ sourceVersions *(✅ P4)*
+Immutable snapshot of every distinct source payload: `userId`, `entityType` ("assignment"), `entityId`, `version`, `contentHash`, `content` (the normalized fields the hash covers), `raw` (the provider payload exactly as retrieved, never modified), `retrievedAt`, `providerUpdatedAt`, `diff` (`[{ field, before, after }]` vs. the previous version; null for v1).
 Indexes: `{ entityId: 1, version: 1 }` unique; `{ entityId: 1, contentHash: 1 }`.
+
+**Change detection** (`syncCourseAssignments`):
+- **Hash:** `contentHash = SHA-256(canonical JSON of { title, description, due, materials, maxPoints, workType, state })`. Keys are sorted, so key order never matters, and `updateTime` is excluded, so re-saves without changes create nothing.
+- **New item** → assignment + v1 ("detected").
+- **Hash changed** → new version with diff ("updated"; plus "deadline_changed" with before and after). `verificationStatus` resets to `pending` (the old analysis no longer applies).
+- **Same hash** → only submission status and `lastSyncedAt` refresh.
+- **Missing from a complete listing** → `sourceStatus: "unavailable"` ("removed"), never deleted. Reappearing → "restored".
+- **Duplicate ids** in one listing are counted and stored once.
+- **Concurrency:** the unique `(userId, provider, providerAssignmentId)` index, the unique `(entityId, version)` index, and an optimistic `sourceVersion` check on update. A lost race is skipped, so a version is never written twice or skipped (tested with parallel syncs).
 
 ### assignmentRequirements
 `assignmentId`, `userId`, `analysisId`, `requirementText` (normalized wording), `requirementType` (`deliverable` \| `format` \| `constraint` \| `grading_criterion` \| `deadline` \| `language` \| `resource` \| `other`), `sourceEvidenceId`, `extractionMethod` (`structured_field` \| `llm_quoted` \| `student_clarification`), `verificationStatus` (`verified` \| `unverified` \| `rejected` \| `needs_clarification`), `isOptionalSuggestion: false`.

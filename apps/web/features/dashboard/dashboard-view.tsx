@@ -25,6 +25,13 @@ interface Props {
   courses: CourseSummary[];
   assignments: AssignmentDetail[];
   activity: ActivityEntry[];
+  /**
+   * False before requirement analysis exists (real app, until Phase 5): "Needs your review: 0"
+   * would wrongly imply everything was checked, so the count of unanalyzed work is shown instead.
+   */
+  analysisEnabled?: boolean;
+  /** False until task plans exist (Phase 6): a "0/0 tasks" tile would be meaningless. */
+  showTasks?: boolean;
 }
 
 function greeting(now: Date, tz: string): string {
@@ -69,7 +76,18 @@ export function DashboardView(p: Props) {
       tone: review.length ? "text-warning" : undefined,
     },
     { label: "Tasks done", value: `${tasksDone}/${tasks.length}`, hint: "Across all task plans" },
-  ];
+  ].filter((s) => (s.label === "Tasks done" ? (p.showTasks ?? true) : true));
+  const analysisEnabled = p.analysisEnabled ?? true;
+  if (!analysisEnabled) {
+    const pending = active.filter((a) => a.verificationStatus === "pending").length;
+    const i = stats.findIndex((s) => s.label === "Needs your review");
+    stats[i] = {
+      label: "Awaiting analysis",
+      value: pending,
+      hint: "Requirement analysis arrives in the next phase",
+      tone: undefined,
+    };
+  }
 
   return (
     <div className="space-y-6">
@@ -90,7 +108,10 @@ export function DashboardView(p: Props) {
 
       <section
         aria-label="Summary"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5"
+        className={cn(
+          "grid grid-cols-2 gap-3 md:grid-cols-3",
+          stats.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4",
+        )}
       >
         {stats.map((s) => (
           <Card key={s.label} className="gap-1 py-4">
@@ -163,9 +184,14 @@ export function DashboardView(p: Props) {
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : analysisEnabled ? (
                 <p className="text-muted-foreground py-6 text-center text-sm">
                   Nothing needs review.
+                </p>
+              ) : (
+                <p className="text-muted-foreground py-6 text-center text-sm">
+                  Assignments haven’t been analyzed yet, so there’s nothing to review. Analysis
+                  (requirements with evidence, ambiguities, conflicts) arrives in the next phase.
                 </p>
               )}
             </CardContent>

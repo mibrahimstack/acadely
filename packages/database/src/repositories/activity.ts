@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { AuditActor, AuditLogDoc, SyncRunDoc } from "../types";
+import type { AuditActor, AuditLogDoc, SyncCounts, SyncRunDoc } from "../types";
 
 export async function recordAudit(
   db: Db,
@@ -56,8 +56,12 @@ export async function finishSyncRun(
   userId: ObjectId,
   runId: ObjectId,
   result:
-    | { status: "succeeded"; counts: NonNullable<SyncRunDoc["counts"]> }
-    | { status: "failed"; errorCategory: string },
+    | {
+        status: "succeeded" | "partial";
+        counts: SyncCounts;
+        courseErrors?: SyncRunDoc["courseErrors"];
+      }
+    | { status: "failed"; errorCategory: string; counts?: SyncCounts },
   now = new Date(),
 ): Promise<void> {
   await db.collection<SyncRunDoc>("syncRuns").updateOne(
@@ -66,8 +70,9 @@ export async function finishSyncRun(
       $set: {
         status: result.status,
         finishedAt: now,
-        counts: result.status === "succeeded" ? result.counts : null,
+        counts: result.counts ?? null,
         errorCategory: result.status === "failed" ? result.errorCategory : null,
+        courseErrors: result.status === "failed" ? [] : (result.courseErrors ?? []),
       },
     },
   );

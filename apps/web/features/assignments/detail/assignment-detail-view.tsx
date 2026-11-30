@@ -32,6 +32,7 @@ import { CourseTag, DueLabel, SourceStatusBadge, StatusBadge, VerificationBadge 
 import { AttachmentsPanel, ValidationPanel } from "./checks-panel";
 import { ConflictsPanel } from "./conflicts-panel";
 import { InstructionsPanel } from "./instructions-panel";
+import { HistoryPanel, type HistoryEntry } from "./history-panel";
 import { TaskPlan } from "./task-plan";
 
 const providerName = {
@@ -47,6 +48,7 @@ export function AssignmentDetailView({
   now,
   timezone,
   demo,
+  history,
 }: {
   initial: AssignmentDetail;
   course: CourseSummary | undefined;
@@ -55,6 +57,8 @@ export function AssignmentDetailView({
   timezone: string;
   /** In demo mode, changes stay in this browser tab and the UI says so. */
   demo: boolean;
+  /** Source version history (real app). Adds a "Change history" tab when provided. */
+  history?: HistoryEntry[];
 }) {
   const [a, setA] = useState(initial);
   const [reviewed, setReviewed] = useState(false);
@@ -134,17 +138,20 @@ export function AssignmentDetailView({
                 </a>
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant={reviewed ? "secondary" : "default"}
-              onClick={() => {
-                setReviewed((r) => !r);
-                saved(reviewed ? "Review mark removed" : "Marked as reviewed by you");
-              }}
-              aria-pressed={reviewed}
-            >
-              <CheckCheck /> {reviewed ? "Reviewed" : "Mark reviewed"}
-            </Button>
+            {/* Review marks aren't stored yet (Phase 5), so the real app doesn't offer one. */}
+            {demo ? (
+              <Button
+                size="sm"
+                variant={reviewed ? "secondary" : "default"}
+                onClick={() => {
+                  setReviewed((r) => !r);
+                  saved(reviewed ? "Review mark removed" : "Marked as reviewed by you");
+                }}
+                aria-pressed={reviewed}
+              >
+                <CheckCheck /> {reviewed ? "Reviewed" : "Mark reviewed"}
+              </Button>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -196,6 +203,11 @@ export function AssignmentDetailView({
             Task plan{a.tasks.length ? ` (${a.taskProgress.done}/${a.taskProgress.total})` : ""}
           </TabsTrigger>
           <TabsTrigger value="checks">Checks &amp; files</TabsTrigger>
+          {history ? (
+            <TabsTrigger value="history">
+              Change history{history.length > 1 ? ` (${history.length - 1})` : ""}
+            </TabsTrigger>
+          ) : null}
         </TabsList>
         <TabsContent value="instructions" className="space-y-4">
           <InstructionsPanel
@@ -227,6 +239,11 @@ export function AssignmentDetailView({
           <ValidationPanel checks={a.analysis?.validation ?? []} />
           <AttachmentsPanel attachments={a.attachments} />
         </TabsContent>
+        {history ? (
+          <TabsContent value="history">
+            <HistoryPanel history={history} now={now} />
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       <Dialog open={clarifying !== null} onOpenChange={(o) => !o && setClarifying(null)}>

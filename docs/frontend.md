@@ -15,7 +15,10 @@ Status: **Phase 2**. The UI foundation is built and runs on demo data only. Real
 | `/demo/calendar` | Month and week views, plus work with no due date | Demo |
 | `/demo/settings` | Profile, time zone, notifications, AI model, Google connection, export/delete | Demo |
 | `/app` | Redirects to `/app/dashboard` | — |
-| `/app/dashboard` | Greeting, Google connection (granted permissions), course sync status, what's next | Live (session required) |
+| `/app/dashboard` | The full dashboard with real data (overdue, upcoming, next 7 days, activity from the audit log). Shows **"Awaiting analysis"** instead of "Needs your review: 0" until Phase 5, and hides the task tile until Phase 6 | Live (session required) |
+| `/app/assignments` | Real coursework with search, filters and sort (same component as the demo) | Live |
+| `/app/assignments/[id]` | Original instructions, attachments list, **Change history** (versions with what changed). No "Mark reviewed" until reviews can be saved (Phase 5) | Live |
+| `/app/calendar` | Real deadlines by month and week; work with no due date listed separately | Live |
 | `/app/courses` | Synced Classroom courses, "Sync now" with live status | Live |
 | `/app/settings` | Same form as the demo, saved via `PATCH /api/settings`; connection, disconnect, sign out, export, delete | Live |
 | `/api/health` | Service health (Phase 1) | Live |

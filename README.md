@@ -2,7 +2,7 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Project status: Phase 3 is complete and verified with a real Google account.** Students sign in with Google, and Acadely syncs their Classroom courses (verified: 34 courses from a university account). The signed-in app at `/app` has a dashboard, courses, settings, export and account deletion. Assignment sync is Phase 4. The full interface can also be explored with sample data at `/demo`. See [docs/roadmap.md](docs/roadmap.md).
+> **Project status: Phase 4 complete: assignment sync verified on real Classroom data** (109 assignments across 34 courses; re-sync detects no false changes). Acadely keeps every version of each assignment and highlights changed deadlines. The signed-in app at `/app` has a real dashboard, assignments with change history, calendar and courses. AI requirement analysis is Phase 5. Explore everything with sample data at `/demo`. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Why
 Students spread across several courses have to check Classroom, email and attached documents every day to know what is due and what is actually being asked of them. Acadely does that checking continuously and shows, for every piece of information, **where it came from**.
@@ -91,6 +91,7 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 | `AI_ENGINE_TOKEN` | all | **required**, ≥ 32 chars |
 | `LOG_LEVEL` | all | `info` |
 | `WORKER_HEALTH_PORT`, `WORKER_HEARTBEAT_MS` | worker | `4100`, `60000` |
+| `SYNC_INTERVAL_MINUTES` | worker | `30` (min 5): background Classroom sync interval |
 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | web, worker | empty. Without them, sign-in shows "not set up" and the worker doesn't start course sync. Setup: [docs/google-integration.md §4](docs/google-integration.md). |
 | `TOKEN_ENCRYPTION_KEYS` | web, worker | **required for sign-in**: `v1:<base64 32 bytes>` (generator in `.env.example`). Encrypts Google tokens at rest. |

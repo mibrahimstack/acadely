@@ -1,17 +1,19 @@
 import { getDb } from "@acadely/database";
 import { ClassroomClient, createOAuthClient, refreshAccessToken } from "@acadely/google";
-import { bullConnection, queueNames, syncJobNames, type CourseSyncJob } from "@acadely/queue";
+import { bullConnection, queueNames, syncJobNames, type ClassroomSyncJob } from "@acadely/queue";
 import { parseKeyring } from "@acadely/security";
 import { UnrecoverableError, Worker, type Job } from "bullmq";
 import type { WorkerEnv } from "../config";
 import type { Logger } from "../logger";
-import { runCourseSync } from "../processors/course-sync";
+import { runClassroomSync } from "../processors/classroom-sync";
+
+const ACCEPTED_JOBS: string[] = [syncJobNames.classroom, syncJobNames.legacyCourses];
 
 /**
  * Consumes the `sync` queue. Returns null (and logs why) when Google sign-in isn't
  * configured: jobs then wait in the queue instead of failing.
  */
-export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<CourseSyncJob> | null {
+export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<ClassroomSyncJob> | null {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.TOKEN_ENCRYPTION_KEYS) {
     log.warn(
       "sync worker not started: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEYS are required",
@@ -24,25 +26,34 @@ export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<CourseSyncJ
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     redirectUri: new URL("/api/auth/google/callback", env.APP_URL).toString(),
   });
+  const classroom = (accessToken: string) => new ClassroomClient({ accessToken });
 
-  const processor = async (job: Job<CourseSyncJob>) => {
-    if (job.name !== syncJobNames.courses)
+  const processor = async (job: Job<ClassroomSyncJob>) => {
+    if (!ACCEPTED_JOBS.includes(job.name))
       throw new UnrecoverableError(`Unknown sync job: ${job.name}`);
-    const outcome = await runCourseSync(job.data, {
+    const startedAt = Date.now();
+    const outcome = await runClassroomSync(job.data, {
       db: await getDb(env.MONGODB_URI, env.MONGODB_DB),
       keyring,
       refreshAccessToken: (rt) => refreshAccessToken(oauth, rt),
-      listCourses: (at) => new ClassroomClient({ accessToken: at }).listCourses(),
+      listCourses: (at) => classroom(at).listCourses(),
+      listCourseWork: (at, courseId) => classroom(at).listCourseWork(courseId),
+      listMySubmissions: (at, courseId) => classroom(at).listMySubmissions(courseId),
     });
-    // Log ids and categories only, never tokens or course content.
+    // Log ids, counts and categories only, never tokens or course content.
     log.info(
       {
         jobId: job.id,
         userId: job.data.userId,
+        trigger: job.data.trigger,
         outcome: outcome.status,
-        category: "category" in outcome ? outcome.category : undefined,
+        ms: Date.now() - startedAt,
+        ...("counts" in outcome
+          ? { counts: outcome.counts, coursesFailed: outcome.courseErrors.length }
+          : {}),
+        ...("category" in outcome ? { category: outcome.category } : {}),
       },
-      "course sync finished",
+      "classroom sync finished",
     );
     // Temporary failures are retried by BullMQ (attempts/backoff set by the producer).
     if (outcome.status === "failed_retryable")
@@ -50,7 +61,7 @@ export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<CourseSyncJ
     return outcome;
   };
 
-  const worker = new Worker<CourseSyncJob>(queueNames.sync, processor, {
+  const worker = new Worker<ClassroomSyncJob>(queueNames.sync, processor, {
     connection: bullConnection(env.REDIS_URL),
     concurrency: 4,
   });

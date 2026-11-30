@@ -12,14 +12,13 @@ describe("queue defaults", () => {
   });
 });
 
-describe("course sync job ids", async () => {
-  const { courseSyncJobId, COURSE_SYNC_DEDUPE_MS } = await import("./jobs");
+describe("sync job ids", async () => {
+  const { syncJobId, SYNC_DEDUPE_MS } = await import("./jobs");
   it("dedupes within a window and never contains a colon", () => {
     const t = 1_800_000_000_000;
-    expect(courseSyncJobId("u1", t)).toBe(
-      courseSyncJobId("u1", t + COURSE_SYNC_DEDUPE_MS - (t % COURSE_SYNC_DEDUPE_MS) - 1),
-    );
-    expect(courseSyncJobId("u1", t)).not.toBe(courseSyncJobId("u1", t + COURSE_SYNC_DEDUPE_MS));
-    expect(courseSyncJobId("u1", t)).not.toContain(":");
+    const windowStart = t - (t % SYNC_DEDUPE_MS);
+    expect(syncJobId("u1", windowStart)).toBe(syncJobId("u1", windowStart + SYNC_DEDUPE_MS - 1));
+    expect(syncJobId("u1", windowStart)).not.toBe(syncJobId("u1", windowStart + SYNC_DEDUPE_MS));
+    expect(syncJobId("u1", t)).not.toContain(":");
   });
 });

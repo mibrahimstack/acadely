@@ -55,8 +55,10 @@ export function syncRunView(r: SyncRunDoc | null) {
     trigger: r.trigger,
     startedAt: r.startedAt.toISOString(),
     finishedAt: r.finishedAt?.toISOString() ?? null,
+    scope: r.scope,
     counts: r.counts,
     errorCategory: r.errorCategory,
+    coursesFailed: r.courseErrors?.length ?? 0,
   };
 }
 

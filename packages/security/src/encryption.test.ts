@@ -72,3 +72,17 @@ describe("token helpers", () => {
     expect(safeEqual("abc", "abcd")).toBe(false);
   });
 });
+
+describe("canonical content hashing", async () => {
+  const { canonicalJson, contentHash } = await import("./canonical");
+  it("ignores key order and undefined members at every level", () => {
+    const a = { title: "Lab", due: { date: "2026-12-04", time: null }, extra: undefined };
+    const b = { due: { time: null, date: "2026-12-04" }, title: "Lab" };
+    expect(canonicalJson(a)).toBe(canonicalJson(b));
+    expect(contentHash(a)).toBe(contentHash(b));
+  });
+  it("changes when content changes, including array order", () => {
+    expect(contentHash({ t: "a" })).not.toBe(contentHash({ t: "b" }));
+    expect(contentHash({ m: [1, 2] })).not.toBe(contentHash({ m: [2, 1] }));
+  });
+});

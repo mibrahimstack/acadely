@@ -1,5 +1,15 @@
-import { closeMongo, pingMongo } from "@acadely/database";
-import { bullConnection, defaultJobOptions, pingRedis, queueNames } from "@acadely/queue";
+import { closeMongo, getDb, pingMongo } from "@acadely/database";
+import {
+  bullConnection,
+  defaultJobOptions,
+  maintenanceJobNames,
+  pingRedis,
+  queueNames,
+  syncJobId,
+  syncJobNames,
+  syncJobOptions,
+  type ClassroomSyncJob,
+} from "@acadely/queue";
 import { Queue, Worker } from "bullmq";
 import { loadWorkerEnv } from "./config";
 import { startHealthServer } from "./health";
@@ -9,6 +19,7 @@ import {
   HEARTBEAT_JOB,
   type HeartbeatState,
 } from "./processors/maintenance";
+import { scheduleSyncs } from "./processors/schedule-syncs";
 import { throttle } from "./throttle";
 import { startSyncWorker } from "./workers/sync-worker";
 
@@ -41,18 +52,42 @@ const logConnectionError = throttle(
 const maintenanceQueue = new Queue(queueNames.maintenance, { connection, defaultJobOptions });
 maintenanceQueue.on("error", (err) => logConnectionError("queue", err));
 
+// Producer for scheduled syncs (the web app enqueues sign-in / "Sync now" syncs itself).
+const syncQueue = new Queue<ClassroomSyncJob>(queueNames.sync, { connection });
+syncQueue.on("error", (err) => logConnectionError("sync-queue", err));
+
+const syncWorker = startSyncWorker(env, log);
+syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
+
 const maintenanceWorker = new Worker(
   queueNames.maintenance,
-  createMaintenanceProcessor(heartbeat),
+  createMaintenanceProcessor(heartbeat, {
+    ...(syncWorker
+      ? {
+          scheduleSyncs: async () => {
+            const result = await scheduleSyncs(
+              await getDb(env.MONGODB_URI, env.MONGODB_DB),
+              async (userId) => {
+                const id = userId.toHexString();
+                await syncQueue.add(
+                  syncJobNames.classroom,
+                  { userId: id, trigger: "schedule" },
+                  { jobId: syncJobId(id), ...syncJobOptions },
+                );
+              },
+            );
+            log.info(result, "scheduled classroom syncs");
+            return result;
+          },
+        }
+      : {}),
+  }),
   { connection, concurrency: 1 },
 );
 maintenanceWorker.on("failed", (job, err) =>
   log.error({ queue: queueNames.maintenance, jobName: job?.name, err: err.message }, "job failed"),
 );
 maintenanceWorker.on("error", (err) => logConnectionError("worker", err));
-
-const syncWorker = startSyncWorker(env, log);
-syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
 
 log.info(
   { healthPort: env.WORKER_HEALTH_PORT, syncWorker: syncWorker !== null },
@@ -68,11 +103,27 @@ await maintenanceQueue.upsertJobScheduler(
 );
 log.info({ everyMs: env.WORKER_HEARTBEAT_MS }, "heartbeat scheduler registered");
 
+if (syncWorker) {
+  await maintenanceQueue.upsertJobScheduler(
+    "classroom-sync-schedule",
+    { every: env.SYNC_INTERVAL_MINUTES * 60_000 },
+    {
+      name: maintenanceJobNames.scheduleSyncs,
+      opts: { removeOnComplete: true, removeOnFail: 100 },
+    },
+  );
+  log.info({ everyMinutes: env.SYNC_INTERVAL_MINUTES }, "background classroom sync scheduled");
+} else {
+  // Without Google config there is nothing to sync; don't leave a stale schedule behind.
+  await maintenanceQueue.removeJobScheduler("classroom-sync-schedule");
+}
+
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   healthServer.close();
   await maintenanceWorker.close();
   await syncWorker?.close();
+  await syncQueue.close();
   await maintenanceQueue.close();
   await closeMongo();
   process.exit(0);

@@ -9,3 +9,4 @@ export * from "./repositories/accounts";
 export * from "./repositories/courses";
 export * from "./repositories/activity";
 export * from "./repositories/account-data";
+export * from "./repositories/assignments";

@@ -1,5 +1,11 @@
 import "server-only";
-import { latestSyncRun, listCourses } from "@acadely/database";
+import { latestSyncRun, listAssignments, listAudit, listCourses } from "@acadely/database";
+import {
+  activityEntries,
+  assignmentDetail,
+  assignmentSummary,
+  courseSummary,
+} from "./assignment-views";
 import { connection } from "next/server";
 import { cache } from "react";
 import { appDb } from "@/lib/server/db";
@@ -32,5 +38,36 @@ export const getCoursesAndSync = cache(async () => {
     listCourses(db, user._id),
     latestSyncRun(db, user._id),
   ]);
-  return { courses: courses.map(courseView), lastSync: syncRunView(run) };
+  return { courses: courses.map(courseView), courseDocs: courses, lastSync: syncRunView(run) };
+});
+
+/** Assignments and courses in the shapes the shared assignment components render. */
+export const getAssignmentsData = cache(async () => {
+  const { user } = await getLiveContext();
+  const db = await appDb();
+  const [docs, { courseDocs }] = await Promise.all([
+    listAssignments(db, user._id),
+    getCoursesAndSync(),
+  ]);
+  // Only courses that have assignments, plus any active ones, appear in course filters.
+  const withWork = new Set(docs.map((d) => d.courseId.toHexString()));
+  return {
+    docs,
+    summaries: docs.map(assignmentSummary),
+    details: docs.map(assignmentDetail),
+    courses: courseDocs
+      .filter((c) => withWork.has(c._id.toHexString()) || c.sourceStatus === "available")
+      .map(courseSummary),
+  };
+});
+
+/** Recent activity with assignment titles resolved. */
+export const getActivity = cache(async (limit = 20) => {
+  const { user, now, timezone } = await getLiveContext();
+  const [{ docs }, log] = await Promise.all([
+    getAssignmentsData(),
+    listAudit(await appDb(), user._id, limit),
+  ]);
+  const titles = new Map(docs.map((d) => [d._id.toHexString(), d.title]));
+  return activityEntries(log, titles, new Date(now), timezone);
 });
