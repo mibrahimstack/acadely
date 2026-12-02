@@ -1,5 +1,10 @@
 import "server-only";
-import { bullConnection, queueNames, type ClassroomSyncJob } from "@acadely/queue";
+import {
+  bullConnection,
+  queueNames,
+  type AnalysisJob,
+  type ClassroomSyncJob,
+} from "@acadely/queue";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { serverEnv } from "./env";
@@ -8,6 +13,7 @@ import { serverEnv } from "./env";
 const g = globalThis as unknown as {
   __acadelyRedis?: Redis;
   __acadelySyncQueue?: Queue<ClassroomSyncJob>;
+  __acadelyAnalysisQueue?: Queue<AnalysisJob>;
 };
 
 export function redis(): Redis {
@@ -27,4 +33,11 @@ export function syncQueue(): Queue<ClassroomSyncJob> {
     connection: bullConnection(serverEnv().REDIS_URL),
   });
   return g.__acadelySyncQueue;
+}
+
+export function analysisQueue(): Queue<AnalysisJob> {
+  g.__acadelyAnalysisQueue ??= new Queue<AnalysisJob>(queueNames.analysis, {
+    connection: bullConnection(serverEnv().REDIS_URL),
+  });
+  return g.__acadelyAnalysisQueue;
 }

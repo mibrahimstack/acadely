@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RelativeTime } from "@/features/workspace/relative-time";
 import { isOpen } from "@/lib/time/deadline";
 import { CourseTag, DueLabel, SourceStatusBadge, StatusBadge, VerificationBadge } from "../badges";
+import { AnalysisControl } from "./analysis-control";
 import { AttachmentsPanel, ValidationPanel } from "./checks-panel";
 import { ConflictsPanel } from "./conflicts-panel";
 import { InstructionsPanel } from "./instructions-panel";
@@ -61,6 +62,13 @@ export function AssignmentDetailView({
   history?: HistoryEntry[];
 }) {
   const [a, setA] = useState(initial);
+  // Real app: server data refreshed (analysis finished, file added), so adopt it. Demo pages
+  // rebuild `initial` on every render and keep their changes locally, so they're excluded.
+  const [prevInitial, setPrevInitial] = useState(initial);
+  if (!demo && initial !== prevInitial) {
+    setPrevInitial(initial);
+    setA(initial);
+  }
   const [reviewed, setReviewed] = useState(false);
   const [clarifying, setClarifying] = useState<Ambiguity | null>(null);
   const [clarification, setClarification] = useState("");
@@ -162,6 +170,14 @@ export function AssignmentDetailView({
             <span className="text-muted-foreground text-sm">· {a.maxPoints} points</span>
           ) : null}
         </div>
+        {!demo ? (
+          <AnalysisControl
+            assignmentId={a.id}
+            initialRun={a.analysisRun ?? null}
+            hasAnalysis={a.analysis !== null}
+            stale={a.analysis?.stale ?? false}
+          />
+        ) : null}
         <DueLabel
           due={a.due}
           now={now}
@@ -213,7 +229,7 @@ export function AssignmentDetailView({
           <InstructionsPanel
             description={a.originalDescription}
             analysis={a.analysis}
-            onClarify={setClarifying}
+            onClarify={demo ? setClarifying : undefined}
           />
           {clarifications.length ? (
             <Alert>
@@ -237,7 +253,7 @@ export function AssignmentDetailView({
         </TabsContent>
         <TabsContent value="checks" className="grid gap-6 lg:grid-cols-2">
           <ValidationPanel checks={a.analysis?.validation ?? []} />
-          <AttachmentsPanel attachments={a.attachments} />
+          <AttachmentsPanel attachments={a.attachments} uploadFor={demo ? undefined : a.id} />
         </TabsContent>
         {history ? (
           <TabsContent value="history">

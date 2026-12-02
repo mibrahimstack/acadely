@@ -1,4 +1,9 @@
-import { getAssignment, listAssignmentVersions } from "@acadely/database";
+import {
+  getAssignment,
+  getAssignmentAnalysis,
+  listAssignmentDocuments,
+  listAssignmentVersions,
+} from "@acadely/database";
 import { ObjectId } from "mongodb";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -26,8 +31,12 @@ async function AssignmentDetailPage({ params }: { params: Promise<{ id: string }
   const assignmentId = new ObjectId(id);
   const doc = await getAssignment(db, user._id, assignmentId);
   if (!doc) notFound();
-  const versions = await listAssignmentVersions(db, user._id, assignmentId);
-  const detail = assignmentDetail(doc);
+  const [versions, documents, analysis] = await Promise.all([
+    listAssignmentVersions(db, user._id, assignmentId),
+    listAssignmentDocuments(db, user._id, assignmentId),
+    getAssignmentAnalysis(db, user._id, assignmentId),
+  ]);
+  const detail = assignmentDetail(doc, { documents, analysis });
   return (
     <AssignmentDetailView
       key={detail.id}

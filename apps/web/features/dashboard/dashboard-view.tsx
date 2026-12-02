@@ -53,6 +53,7 @@ export function DashboardView(p: Props) {
     return s === "due_today" || s === "due_soon";
   });
   const review = p.assignments.filter(needsReview);
+  const unanalyzed = active.filter((a) => a.verificationStatus === "pending").length;
   const tasks = p.assignments.flatMap((a) => a.tasks);
   const tasksDone = tasks.filter((t) => t.status === "done").length;
   const upcoming = active
@@ -72,18 +73,19 @@ export function DashboardView(p: Props) {
     {
       label: "Needs your review",
       value: review.length,
-      hint: "Ambiguities, conflicts, failed checks",
+      hint: unanalyzed
+        ? `Of analyzed work; ${unanalyzed} not analyzed yet`
+        : "Ambiguities, conflicts, failed checks",
       tone: review.length ? "text-warning" : undefined,
     },
     { label: "Tasks done", value: `${tasksDone}/${tasks.length}`, hint: "Across all task plans" },
   ].filter((s) => (s.label === "Tasks done" ? (p.showTasks ?? true) : true));
   const analysisEnabled = p.analysisEnabled ?? true;
   if (!analysisEnabled) {
-    const pending = active.filter((a) => a.verificationStatus === "pending").length;
     const i = stats.findIndex((s) => s.label === "Needs your review");
     stats[i] = {
       label: "Awaiting analysis",
-      value: pending,
+      value: unanalyzed,
       hint: "Requirement analysis arrives in the next phase",
       tone: undefined,
     };
@@ -186,7 +188,9 @@ export function DashboardView(p: Props) {
                 </ul>
               ) : analysisEnabled ? (
                 <p className="text-muted-foreground py-6 text-center text-sm">
-                  Nothing needs review.
+                  {unanalyzed
+                    ? `Nothing analyzed needs review. ${unanalyzed} active assignment${unanalyzed === 1 ? " hasn’t" : "s haven’t"} been analyzed yet: open one and choose Analyze.`
+                    : "Nothing needs review."}
                 </p>
               ) : (
                 <p className="text-muted-foreground py-6 text-center text-sm">

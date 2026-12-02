@@ -130,3 +130,30 @@
 - Announcements and course materials are not synced yet (Phase 7 needs materials; announcements with Gmail in Phase 9).
 - Deadline-change notifications to the student come in Phase 8 (the events exist and are audited).
 - Server-side filtering and pagination for `/api/assignments`.
+
+## 2026-12-02 — Phase 5: AI assignment analysis
+**Done**
+- `services/ai-engine`: parsers for PDF (pypdf), DOCX (python-docx) and text, with the type detected from the bytes; `/v1/parse`. Quote matching with original offsets (`quotes.py`), injection patterns (`injection.py`), month-name date reading for conflict checks (`dates.py`), an Ollama client with schema-constrained decoding, and `analyze()`: the model proposes, deterministic code verifies and decides. `/v1/analysis/run` and `/v1/models`.
+- `packages/ai-client` (new): typed client for the AI engine, used by web and worker; responses validated with Zod; HTTP errors mapped to stored categories with retryability.
+- `packages/database`: `assignmentAnalyses` runs (one active per assignment by a partial unique index), `assignmentRequirements`, `sourceEvidence`, `documents` repositories.
+- Worker: `analysis` queue consumer (concurrency 1). It sends the description and the student's uploaded files, stores evidence and requirements, and updates the assignment only if it's still the same version. Temporary failures requeue; the last one is recorded. The worker also applies the database schema on startup.
+- Web: Analyze button with live status, file upload and removal, analysis mapped into the existing Instructions and Checks panels, honest dashboard counts, and activity entries.
+- Evaluation: 8 labelled cases (brief cases 1–7 and 12), a location-based scorer and a runner that writes results only from real model runs.
+
+**Decisions**
+- **Local model through Ollama** (the student's choice): free, private, nothing leaves the machine. The model is chosen by measurement on this 8 GB, CPU-only machine, not assumed.
+- **Schema-constrained output + verbatim quotes.** The model can only emit the extraction shape, and only quotes found in the sources survive. Status, missing fields and checks are computed, never generated.
+- **Rejected proposals are stored but never shown as requirements.** The count appears in the Evidence check and the interpretation header.
+- **Original files aren't kept**, only extracted text. Unreadable files are refused with the reason.
+- **Classroom Drive attachments aren't fetched** (that would need the Drive scope or the Picker); the student uploads a copy, and unread attachments are listed in every analysis. A same-name upload counts as the copy.
+- **Clarifications aren't stored yet**, so the real app shows the questions without the "Add your clarification" button (demo keeps it).
+- **Dates:** only month-name dates are compared with Classroom's. Numeric dates (4/5) depend on the writer's locale and are skipped. A one-day gap is treated as a time-zone difference.
+- **pypdf instead of PyMuPDF:** BSD license and pure Python. PyMuPDF is AGPL and ships native binaries that Smart App Control may block.
+- **mypy in a Linux container on Windows:** its `librt` dependency ships only a compiled module, which Smart App Control blocks. The setting stays on; CI runs mypy natively.
+- Fixed in passing: the web and worker Dockerfiles didn't copy the `google` and `security` workspace manifests.
+
+**Not done / not verified**
+- **No real model run yet:** Ollama isn't installed, so the evaluation report and a real end-to-end analysis are pending. This blocks the phase's acceptance criterion.
+- Automatic analysis after a sync (only on-demand for now; a CPU model takes minutes per assignment).
+- Reading Classroom Drive attachments directly; OCR for scanned PDFs.
+- Storing student clarifications (`POST /api/assignments/:id/clarifications`).

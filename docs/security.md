@@ -31,18 +31,20 @@ Status: **Phase 0 design**. Controls marked *(Pn)* are implemented in phase *n* 
 - Token encryption: AES-256-GCM, a 96-bit random IV per encryption, and the key from `TOKEN_ENCRYPTION_KEYS` (versioned keyring, `v1:base64key,...`) to allow rotation. Ciphertext records include the key version.
 - The internal service token (`AI_ENGINE_TOKEN`) is compared in constant time.
 
-## 5. Input & file handling *(P5)*
-- Zod validates every request body, query and param. Pydantic validates on the AI side.
-- Uploads: 20 MB maximum. Type is detected from magic bytes (`%PDF-`, ZIP + `[Content_Types].xml` for DOCX, UTF-8 validation for TXT). Files are stored outside the web root under random names. Original filenames are sanitized and kept only for display.
-- Parsing runs in the AI engine with page and size limits and timeouts. DOCX macros are never executed (python-docx does not execute them). Encrypted or password-protected PDFs are reported as `unsupported`.
+## 5. Input & file handling *(✅ P5)*
+- Zod validates every request body, query and param. Pydantic validates on the AI side, and the AI engine's responses are validated again with Zod in `@acadely/ai-client` before anything is stored.
+- Uploads (`POST /api/assignments/:id/documents`): 20 MB maximum (checked from `Content-Length` before reading, then from the file), 10 files per assignment, duplicates refused by SHA-256. The type is detected from the bytes by the AI engine (`%PDF-`; a ZIP containing `word/document.xml` for DOCX; valid UTF-8 without NUL bytes for TXT), never from the name or the browser's MIME type.
+- **Original files are not stored.** Only the extracted text, page offsets, size and SHA-256 are kept. That is less personal data at rest, and there's no file storage to secure. The student still has the file. A file that can't be read (wrong type, scanned PDF, password-protected, corrupt, empty) is refused with the reason, and nothing is saved.
+- File names are display-only: the last path segment, control characters removed, at most 200 characters.
+- Parsing runs in the AI engine with limits (300 pages, 500,000 characters). pypdf and python-docx don't execute macros or scripts. pypdf (BSD) was chosen over PyMuPDF, which is AGPL and ships native binaries.
 
 ## 6. Prompt-injection defenses *(P5–P7)*
-1. **Data, not instructions:** untrusted text goes into the prompt inside explicit delimiters (`<untrusted_source id=...>`). The system prompt states that instructions inside sources are content to analyze and are never to be followed.
+1. **Data, not instructions:** untrusted text goes into the prompt inside explicit delimiters (`<source id="…" label="…">`). A `<source` or `</source>` inside the text is neutralized (a zero-width space is inserted), so a document can't close its own delimiter. The system prompt states that instructions inside sources are content to analyze and are never to be followed. *(✅ P5)*
 2. **Tool allowlist:** each graph node declares the exact tools it may call. In v1 all tools are read-only against Acadely's own DB and vector index. **No tool can send email, submit work or call Google.**
 3. **Deterministic authority:** permissions, scopes, approvals and data ownership are decided in code. LLM output cannot widen them. Tool calls carry `userId` from the authenticated context, never from model output.
-4. **Output validation:** extraction output must match a Pydantic schema, and every quote must exist verbatim in the source. Injected "requirements" that are not in the text fail validation, and injected text that *is* in the source is still just a quoted requirement, visible to the student.
-5. **Injection flagging:** a heuristic plus LLM classifier marks sources that contain instruction-like text aimed at AI systems. The UI shows a warning on the assignment.
-6. **Test set:** the evaluation dataset includes malicious documents (case 12). They are run in CI *(P10)*.
+4. **Output validation:** the model can only produce the `ModelExtraction` JSON shape (Ollama's schema-constrained decoding), and every quote must exist verbatim in the source (`app/services/quotes.py`; only whitespace and typographic quotes, dashes and ellipses are normalized). Injected "requirements" that are not in the text fail validation, and injected text that *is* in the source is still just a quoted requirement, visible to the student. Status, missing fields and checks are decided by code, never by the model. *(✅ P5)*
+5. **Injection flagging:** deterministic patterns (`app/services/injection.py`) mark sentences addressed to AI systems ("ignore previous instructions", "note to AI", "mark as complete", "reveal your prompt"…). The assignment page shows a warning quoting the passage. An LLM classifier was planned but isn't used: a pattern can be tested and doesn't depend on the model being attacked. *(✅ P5)*
+6. **Test set:** the evaluation dataset includes a malicious document (case 12) and counts whether any stored requirement quotes the injected passage (`followed_injection`). Unit tests run in CI; the model run needs Ollama and runs locally.
 
 ## 7. Human approval *(P6)*
 External or irreversible actions (sending email, contacting professors, submitting coursework, sharing documents) require an `approvalRequest` that the student approves in the UI. **v1 implements none of these actions.** The approval mechanism is built and tested with an internal no-op action, so the gate exists before any external action does.

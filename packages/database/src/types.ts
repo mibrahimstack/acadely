@@ -228,3 +228,124 @@ export interface SourceVersionDoc {
   /** Field-level changes vs. the previous version (null for version 1). */
   diff: FieldChange[] | null;
 }
+
+// ---------------------------------------------------------------- Phase 5: analysis
+
+export type RequirementTypeValue =
+  | "deliverable"
+  | "format"
+  | "constraint"
+  | "grading_criterion"
+  | "deadline"
+  | "language"
+  | "resource"
+  | "other";
+
+export type EvidenceSourceType = "coursework_description" | "attachment";
+
+/** An exact quoted span of a stored source (docs/database.md "sourceEvidence"). */
+export interface SourceEvidenceDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  analysisId: ObjectId;
+  sourceType: EvidenceSourceType;
+  /** "description" for the coursework text, or the document id (hex) for an uploaded file. */
+  sourceId: string;
+  sourceLabel: string;
+  /** The assignment version whose text (or attached documents) the offsets refer to. */
+  sourceVersionId: ObjectId;
+  sourceUrl: string | null;
+  originalText: string;
+  charStart: number;
+  charEnd: number;
+  pageNumber: number | null;
+  retrievedAt: Date;
+  /** SHA-256 of the full source text the offsets refer to. */
+  contentHash: string;
+}
+
+export interface AssignmentRequirementDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  analysisId: ObjectId;
+  order: number;
+  requirementText: string;
+  requirementType: RequirementTypeValue;
+  sourceEvidenceId: ObjectId | null;
+  extractionMethod: "llm_quoted";
+  verificationStatus: "verified" | "rejected";
+  rejectionReason: string | null;
+  isOptionalSuggestion: false;
+  createdAt: Date;
+}
+
+export type AnalysisRunStatus = "queued" | "running" | "completed" | "failed";
+export type AnalysisOutcome = "analyzed" | "needs_clarification" | "validation_failed";
+
+/** The sources an analysis read, so a result can be traced back and re-checked. */
+export interface AnalysisSourceRef {
+  sourceId: string;
+  sourceType: EvidenceSourceType;
+  label: string;
+  contentHash: string;
+  chars: number;
+}
+
+/** One analysis run (docs/database.md "assignmentAnalyses"). */
+export interface AssignmentAnalysisDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  sourceVersionId: ObjectId;
+  sourceVersion: number;
+  trigger: "student" | "sync";
+  runStatus: AnalysisRunStatus;
+  /** true only while queued or running; a partial unique index allows one active run per assignment. */
+  active?: true;
+  outcome: AnalysisOutcome | null;
+  model: string | null;
+  promptVersion: string | null;
+  sources: AnalysisSourceRef[];
+  unreadAttachments: string[];
+  ambiguities: { question: string; evidenceId: ObjectId }[];
+  deadlineEvidenceIds: ObjectId[];
+  missingFields: { field: string; label: string; explanation: string }[];
+  validation: { name: string; status: "passed" | "warning" | "failed"; detail: string }[];
+  injectionFindings: { sourceLabel: string; quote: string; pattern: string }[];
+  proposedCount: number;
+  rejectedCount: number;
+  durationMs: number | null;
+  /** Category only (e.g. "llm_unavailable"); never model output or source text. */
+  errorCategory: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+}
+
+export type DocumentProcessingStatus =
+  "pending" | "processed" | "unsupported" | "inaccessible" | "failed";
+
+/**
+ * A file the student shared for an assignment. Only the extracted text is kept; the original
+ * bytes are not stored (less personal data at rest; the student still has the file).
+ */
+export interface DocumentDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  courseId: ObjectId;
+  origin: "upload";
+  fileName: string;
+  /** Detected from the bytes, never from the name or the browser's MIME type. */
+  fileType: "pdf" | "docx" | "txt" | "unknown";
+  sizeBytes: number;
+  sha256: string;
+  extractedText: string;
+  pages: { page: number; charStart: number; charEnd: number }[];
+  truncated: boolean;
+  processingStatus: DocumentProcessingStatus;
+  processingError: string | null;
+  createdAt: Date;
+}

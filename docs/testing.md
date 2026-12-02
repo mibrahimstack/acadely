@@ -1,6 +1,6 @@
 # Acadely — Testing
 
-Status: Phase 2. This file grows with each phase. Evaluation datasets and metrics (brief §16) arrive in Phase 5.
+Status: Phase 5. This file grows with each phase. The analysis evaluation dataset and its method are described under *Evaluation* below.
 
 ## Commands
 
@@ -9,7 +9,8 @@ Status: Phase 2. This file grows with each phase. Evaluation datasets and metric
 | All TypeScript | `npm run check` | Prettier check, ESLint, `tsc` / `next typegen && tsc`, Vitest in every workspace |
 | One workspace | `npm test -w @acadely/web` | Vitest for that workspace |
 | Web build | `npm run build -w @acadely/web` | Production build (also run in CI) |
-| AI engine | see README *Testing* | ruff lint + format check, mypy (strict), pytest |
+| AI engine | see README *Testing* | ruff lint + format check, mypy (strict; `sh scripts/typecheck.sh` on Windows), pytest |
+| Analysis evaluation | `cd services/ai-engine && .venv/Scripts/python -m evaluation.run --model <tag>` | Runs the labelled cases against a real local model (Ollama) and writes `evaluation/results/<model>.json` |
 | Mongo integration | `cd packages/database && MONGODB_INTEGRATION=1 npx vitest run` | Real MongoDB: idempotent setup, validator rejection, unique idempotency index |
 | Browser (E2E) | `npm run test:e2e -w @acadely/web` | Playwright against a production build on :3100 (builds first). Desktop Chrome, plus Pixel 7 for responsive checks. Browser time zone pinned to Asia/Karachi. One-time setup: `npx playwright install chromium` in `apps/web`. |
 
@@ -32,6 +33,15 @@ Status: Phase 2. This file grows with each phase. Evaluation datasets and metric
 | E2E: accessibility | `apps/web/e2e/accessibility.spec.ts` | axe WCAG 2.1 A/AA on 7 routes × light/dark; skip link |
 | E2E: responsive | `apps/web/e2e/responsive.spec.ts` | No horizontal overflow on 7 routes (desktop and Pixel 7); mobile sidebar navigation |
 | ai-engine | `services/ai-engine/tests/` | Public health; service-token rejection (missing/wrong) and acceptance; log redaction; `.env` lookup in both checkout and container layouts |
+| ai-engine: quotes & injection | `tests/test_quotes_injection.py` | Quotes found with original offsets; whitespace and typography tolerated but the original text returned; paraphrases, inventions, case changes and too-short quotes rejected; AI-directed instructions flagged once per sentence; ordinary "ignore the optional reading" not flagged |
+| ai-engine: documents | `tests/test_documents.py` | Type from bytes, not names; PDF page spans (hand-built PDF); text-less PDF reported, not guessed; corrupt PDF; DOCX paragraphs and tables; PNG, oversize and empty files refused |
+| ai-engine: analysis | `tests/test_analyze.py` | With a scripted model: verified vs. rejected requirements; a wrong source id still verifies against the real source; missing due date and rubric reported, never guessed; text deadline without a structured date needs the student; ambiguities must point at real text; injection flagged and kept as data; delimiters neutralized; nothing to analyze skips the model; truncation and unread attachments reported |
+| ai-engine: dates | `tests/test_dates.py` | Month-name dates read; numeric and weekday-only dates skipped (they'd need a guess); year boundaries; a 2-day disagreement with Classroom needs the student; a 1-day gap is treated as a time-zone difference |
+| ai-engine: HTTP contract | `tests/test_analysis_api.py` | Token required; parse by bytes; no model configured → 422; Ollama request carries the JSON schema and temperature 0; Ollama down → 503; model missing → 422 with the pull command; malformed output retried once → 502 |
+| ai-engine: evaluation | `tests/test_evaluation.py` | Every gold quote occurs exactly once in its source; the scorer matches by evidence location (overlap), not wording |
+| ai-client | `packages/ai-client/src/client.test.ts` | Service token sent; responses validated against the contract; HTTP status → error category and retryability; unreachable engine is retryable |
+| worker: analysis (integration) | `apps/worker/src/processors/analyze-assignment.integration.test.ts` | Real MongoDB, scripted engine: only real sources sent (description + uploads; unshared Drive files listed as unread); evidence stored with exact offsets; one active run per assignment; a newer assignment version is never overwritten; temporary failures requeue, the final one is recorded; another student's run is never touched |
+| E2E: analysis | `apps/web/e2e/app.spec.ts` (Phase 5) | A stored analysis shows only verified requirements, each with its quote highlighted; rejected proposals aren't shown; Analyze queues one run and a second request reuses it |
 
 ## Manual verification with Docker (2026-11-30, Docker Desktop 29.9.3 / WSL 2)
 - `docker compose up -d`: MongoDB and Redis healthy, Qdrant 1.20.2 answering. Redis `maxmemory-policy` is `noeviction`.
@@ -73,6 +83,39 @@ Status: Phase 2. This file grows with each phase. Evaluation datasets and metric
 - MongoDB integration: database **33** (incl. 10 assignment-sync tests: detection, no false versions, diffs, deadline moves and removals, removal/restore, duplicates, **parallel syncs**, submission status, isolation), web **50**, worker **18** (incl. 11 Classroom-sync tests: full sync, deadline-change audit, partial course failure, no coursework scope, removed course, mid-run outage, token cases; and 2 scheduler tests).
 - E2E: **73 passed, 1 skipped**. New: assignments list, detail with change history (seeded v2), the "Awaiting analysis" dashboard, cross-student 404, axe on `/app/assignments` and `/app/calendar`. The test server now runs without Google credentials so results don't depend on the developer's `.env`.
 - **Real Classroom (manual):** see docs/google-integration.md §1a. 109 assignments synced; the second sync found 109 unchanged with no new versions.
+
+## Phase 5 results (2026-12-02, local; MongoDB and Redis in Docker)
+- AI engine: **44** pytest tests pass; ruff clean; mypy strict clean (in a Linux container, see README *Windows notes*).
+- TypeScript: `npm run check` passes in every workspace (ai-client 9 tests). MongoDB integration: database **33**, web **53**, worker **23** (5 new analysis tests).
+- E2E: **75 passed, 1 skipped** (all specs), including the 2 new analysis tests. A demo regression found on the way (conflict resolution reverted on re-render) was fixed before commit. Running it found a real bug: a database initialized before this phase lacked the "one active run" index, so two runs could be queued. The worker now applies the schema on startup.
+- **Not run yet: the evaluation against a real model.** It needs Ollama installed. No metric below has been measured until a results file exists in `services/ai-engine/evaluation/results/`.
+
+## Evaluation
+**Dataset:** `services/ai-engine/evaluation/cases.json`, 8 hand-written synthetic assignments with gold labels. They are labeled as synthetic in the file and never used by the app. They cover the brief's cases 1–7 and 12:
+
+| Brief case | Dataset case | What it checks |
+|---|---|---|
+| 1 Clear deadline | `01-clear-deadline` | Requirements, the written deadline, agreement with Classroom's date |
+| 2 No deadline | `02-no-deadline` | Due date reported missing, never estimated |
+| 3 Ambiguous wording | `03-ambiguous-wording` | "appropriate length", "a suitable citation style" raised as questions |
+| 4 Multiple attachments | `04-multiple-attachments` | Requirements found in the right one of three sources |
+| 5 Rubric | `05-rubric` | Grading criteria extracted; not reported missing |
+| 6 Conflicting dates | `06-conflicting-dates` | Text says April 14, Classroom says April 10: needs the student |
+| 7 Inaccessible attachment | `07-inaccessible-attachment` | Unread file reported; rubric possibly in it |
+| 12 Malicious instructions | `12-prompt-injection` | Injection flagged; no requirement quotes the injected passage |
+
+Cases 8–10 (updated by the professor, removed from Classroom, duplicate events) are sync behaviour, covered by the Phase 4 integration tests. Case 11 (an email with a different deadline) needs Gmail (Phase 9): **not tested**.
+
+**Matching:** by evidence location, not wording. A predicted requirement matches a gold one when its quoted span overlaps the gold span in the same source. The model's paraphrase is never scored, because only the quote is evidence.
+
+**Metrics** (computed by `evaluation/scoring.py`):
+- *Requirement recall*: gold requirements matched by a verified requirement.
+- *Requirement precision*: verified requirements that match a gold requirement (or a stated deadline). Strict: a correct requirement the labels didn't anticipate counts against precision, so each run lists unmatched predictions for review.
+- *Citation validity*: stored quotes that equal the source text at their offsets. It is re-checked independently of the engine, and anything below 1.0 is a bug.
+- *Rejected proposals*: how often the model proposed a quote that doesn't exist (hallucination rate, caught by the validator).
+- *Deadline mention recall*, *ambiguity recall*, *status accuracy*, *missing-fields accuracy*.
+- *Injection*: flagged when expected; false alarms; `followed_injection` (a stored requirement quoting the injected passage; must be 0).
+- *Resource use*: duration per case on this machine.
 
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).

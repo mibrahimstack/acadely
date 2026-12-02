@@ -41,7 +41,8 @@ docs/                 Architecture, database, API, security, Google, roadmap, te
 | Node.js | 26 LTS (`.nvmrc`: 26.13.1) | |
 | Python | **3.13**, official python.org build | On Windows: `py install 3.13`. See *Windows notes* below. |
 | uv | 0.13.x | `py -m pip install --user uv` (then run as `py -m uv`) or see the uv docs |
-| Docker Desktop | current | Runs MongoDB, Redis, Qdrant (and Ollama later) |
+| Docker Desktop | current | Runs MongoDB, Redis and Qdrant |
+| Ollama | current | Runs the AI model locally for assignment analysis ([ollama.com/download](https://ollama.com/download)). Optional: everything except analysis works without it. |
 
 ## Getting started
 
@@ -75,7 +76,12 @@ docs/                 Architecture, database, API, security, Google, roadmap, te
    cd services/ai-engine && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
    ```
    (`.venv/bin/python` on macOS/Linux.)
-6. Check everything is connected: open http://localhost:3000/api/health. It returns `200` with every service `"ok"`, or `503` naming the services that are down.
+6. For assignment analysis, install Ollama, pull a model and name it in `.env`:
+   ```bash
+   ollama pull qwen3:1.7b      # example; see docs/testing.md "Evaluation" for measured models
+   ```
+   Then set `AI_MODEL=qwen3:1.7b` and restart the AI engine. On an 8 GB machine without a GPU, keep to models of about 1–4 B parameters; an analysis takes from several seconds to a few minutes.
+7. Check everything is connected: open http://localhost:3000/api/health. It returns `200` with every service `"ok"`, or `503` naming the services that are down.
 
 Full stack in containers instead: `docker compose --profile app up --build`.
 
@@ -92,7 +98,9 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 | `LOG_LEVEL` | all | `info` |
 | `WORKER_HEALTH_PORT`, `WORKER_HEARTBEAT_MS` | worker | `4100`, `60000` |
 | `SYNC_INTERVAL_MINUTES` | worker | `30` (min 5): background Classroom sync interval |
-
+| `OLLAMA_URL` | ai-engine | `http://localhost:11434` |
+| `AI_MODEL` | ai-engine | empty: analysis answers "No AI model is configured" until set |
+| `AI_TIMEOUT_S` | ai-engine | `600`: limit for one model call |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | web, worker | empty. Without them, sign-in shows "not set up" and the worker doesn't start course sync. Setup: [docs/google-integration.md §4](docs/google-integration.md). |
 | `TOKEN_ENCRYPTION_KEYS` | web, worker | **required for sign-in**: `v1:<base64 32 bytes>` (generator in `.env.example`). Encrypts Google tokens at rest. |
 
@@ -101,8 +109,15 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 npm run check          # prettier, eslint, typecheck, unit tests (all TS workspaces)
 cd services/ai-engine
 .venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .
-.venv/Scripts/python -m mypy app tests
+sh scripts/typecheck.sh        # mypy (strict) in a Linux container; see Windows notes
 .venv/Scripts/python -m pytest
+```
+On macOS/Linux, run mypy directly: `uv run python -m mypy app tests evaluation`.
+
+Analysis quality is measured against a hand-labelled dataset with a real local model:
+```bash
+cd services/ai-engine
+.venv/Scripts/python -m evaluation.run --model qwen3:1.7b
 ```
 Browser tests (Playwright + axe accessibility checks) run against a production build:
 ```bash
@@ -112,7 +127,7 @@ npm run test:e2e -w @acadely/web
 MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside `packages/database`, against `docker compose up -d`. See [docs/testing.md](docs/testing.md).
 
 ## Windows notes
-- **Smart App Control / Windows Application Control** blocks unsigned executables and DLLs. The uv-managed Python builds (python-build-standalone) are unsigned. Their `_ctypes.pyd` and the virtualenv launcher uv creates are blocked. Use the **official signed** python.org 3.13 (`py install 3.13`), create the venv with `py -V:3.13 -m venv .venv`, and invoke tools as `python -m <tool>`. mypy is installed from its pure-Python build for the same reason (`no-binary-package` in `pyproject.toml`).
+- **Smart App Control / Windows Application Control** blocks unsigned executables and DLLs. The uv-managed Python builds (python-build-standalone) are unsigned. Their `_ctypes.pyd` and the virtualenv launcher uv creates are blocked. Use the **official signed** python.org 3.13 (`py install 3.13`), create the venv with `py -V:3.13 -m venv .venv`, and invoke tools as `python -m <tool>`. mypy is installed from its pure-Python build for the same reason (`no-binary-package` in `pyproject.toml`), but one of its dependencies (`librt`) still ships only a compiled module that Smart App Control blocks, so `scripts/typecheck.sh` runs mypy in a Linux container instead. Smart App Control stays on.
 - Ctrl-C on the npm scripts may leave a `next`/`tsx` child process running on Windows. Free the port with `netstat -ano | findstr :3000` and then `taskkill /PID <pid> /F`.
 
 ## Documentation
@@ -120,7 +135,9 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 
 ## Known limitations
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.
-- Attachments are analyzed only when the student grants access to the file (or uploads it). Inaccessible files are reported as such.
+- Classroom attachments are not read from Google Drive yet. To include one in an analysis, the student uploads a copy (PDF, Word or text). Unread attachments are listed in every analysis, so nothing is presented as complete when it isn't.
+- Scanned PDFs (images without a text layer) can't be read: there's no OCR.
+- Analysis quality depends on the local model. Every requirement shown is backed by an exact quote, but a small model can miss requirements; the evaluation report says how often.
 - Schools can block third-party access to Classroom. In that case Acadely shows the error and offers manual upload.
 
 ## License

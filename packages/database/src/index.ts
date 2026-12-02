@@ -10,3 +10,5 @@ export * from "./repositories/courses";
 export * from "./repositories/activity";
 export * from "./repositories/account-data";
 export * from "./repositories/assignments";
+export * from "./repositories/analyses";
+export * from "./repositories/documents";

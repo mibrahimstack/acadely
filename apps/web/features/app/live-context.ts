@@ -54,7 +54,7 @@ export const getAssignmentsData = cache(async () => {
   return {
     docs,
     summaries: docs.map(assignmentSummary),
-    details: docs.map(assignmentDetail),
+    details: docs.map((d) => assignmentDetail(d)),
     courses: courseDocs
       .filter((c) => withWork.has(c._id.toHexString()) || c.sourceStatus === "available")
       .map(courseSummary),

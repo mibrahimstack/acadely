@@ -61,8 +61,10 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 | GET | `/api/assignments/:id` | Assignment + `originalDescription` + `attachments`. `404` if unknown **or owned by another student** (no existence leak). `analysis`, `tasks` and `conflicts` stay empty until Phases 5–6. |
 | GET | `/api/assignments/:id/versions` | `{ items: [{ version, contentHash, retrievedAt, providerUpdatedAt, diff }] }`, newest first. The raw payload is omitted. |
 | POST | `/api/assignments/sync` | Alias of `POST /api/courses/sync` (one sync covers courses and coursework). `202`. |
-| GET | `/api/assignments/:id/analysis` | Phase 5 |
-| POST | `/api/assignments/:id/analyze` | Phase 5. `202 { executionId }`, idempotent per source version. |
+| GET | `/api/assignments/:id/analysis` | ✅ P5. `{ run, analysis, verificationStatus }`. `run`: the latest run `{ id, status, problem, createdAt, finishedAt }` with status queued, running, completed or failed (`problem` is a plain-language reason, never model output). `analysis`: the latest completed one (verified requirements with evidence, ambiguities, missing fields, checks, injection warning, `stale` when the assignment changed since), or `null`. The UI polls this while a run is active. |
+| POST | `/api/assignments/:id/analyze` | ✅ P5. `202 { run, created }`. Idempotent: while a run is queued or running, the same run is returned (`created: false`). Rate limit 10/min. `502 UPSTREAM_ERROR` if the queue is down. |
+| GET | `/api/assignments/:id/documents` | ✅ P5. `{ items: Attachment[] }`, files the student shared for this assignment. |
+| POST | `/api/assignments/:id/documents` | ✅ P5. multipart `file`. PDF, DOCX or TXT detected from the bytes; ≤ 20 MB; ≤ 10 per assignment. `201 Attachment`. `409` duplicate or limit reached; `413` too large; `415` unreadable (reason in `message`, nothing saved); `502` AI engine unavailable (nothing saved). Rate limit 20/min. |
 | POST | `/api/assignments/:id/clarifications` | Phase 5. `{ field, value, note }` → stored as `student_clarification` evidence. |
 | POST | `/api/conflicts/:id/resolve` | Phase 9 (Gmail vs. Classroom) |
 
@@ -93,13 +95,14 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 | PATCH | `/api/tasks/:id` | `{ status?, title?, description? }`. Student edits are recorded with `actor: "student"`. |
 | POST | `/api/tasks/:id/complete` | Sets `done` and `completedAt` |
 
-## Documents (Phase 5, 7)
+## Documents (✅ P5 upload and delete; P7 course-level documents and embedding)
+Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
+
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/documents/upload` | multipart `file`, `assignmentId?`, `courseId?`. Max 20 MB. Allowed types: PDF, DOCX, TXT, verified by magic bytes and not by extension. Returns `201 Document`. |
-| GET | `/api/documents/:id` | Metadata + processing status (extracted text via `?include=text`) |
-| POST | `/api/documents/:id/process` | `202`. (Re)extract text and embed. |
-| DELETE | `/api/documents/:id` | Deletes the file, chunks and vectors |
+| DELETE | `/api/documents/:id` | ✅ P5. `204`. Removes the document and its extracted text. Earlier analyses keep the quotes they stored. `404` if unknown or another student's. |
+| GET | `/api/documents/:id` | P7 |
+| POST | `/api/documents/:id/process` | P7. `202`. Embed into the vector index. |
 
 ## Assistant (Phase 7)
 | Method | Path | Notes |
@@ -133,8 +136,9 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 ## Internal: AI engine (not public; service token required)
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/v1/parse` | File bytes → `{ text, pages[], status }` |
-| POST | `/v1/analysis/run` | Start or resume an analysis graph for `{ userId, assignmentId, sourceVersionId, sources[] }` |
+| POST | `/v1/parse` | ✅ P5. Raw file bytes (any content type) → `{ status, kind, text, pages[{ page, char_start, char_end }], reason, truncated }`; status is processed, unsupported or failed; kind is pdf, docx, txt or unknown. `413` over 20 MB. Logs counts only. |
+| POST | `/v1/analysis/run` | ✅ P5. `{ assignment_id, source_version_id, title, structured_due, sources[{ id, label, kind, text, pages }], unread_attachments[], model? }` → `AnalysisResult` (see `app/schemas/analysis.py`). Errors: `422` model_not_configured or model_not_installed; `503` llm_unavailable (retryable); `502` llm_bad_output (after one retry). Phase 6 wraps this in a resumable LangGraph run. |
+| GET | `/v1/models` | ✅ P5. Installed Ollama models and the configured default, or `{ available: false }`. |
 | POST | `/v1/embed/document` | Chunk and embed into the vector store |
 | POST | `/v1/assistant/answer` | Stream a RAG answer |
 | GET | `/v1/health` | Health |

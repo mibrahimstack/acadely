@@ -1,9 +1,13 @@
 import {
   closeMongo,
+  completeAnalysisRun,
+  createAnalysisRun,
   createSession,
   deleteUserData,
   findOrCreateUserForGoogle,
+  getAssignmentAnalysis,
   getDb,
+  listAssignments,
   listCourses,
   syncCourseAssignments,
   syncCourseListing,
@@ -34,7 +38,7 @@ export interface SeededStudent {
 
 export async function seedStudent(
   context: BrowserContext,
-  opts: { connected?: boolean; courses?: string[]; assignments?: boolean } = {},
+  opts: { connected?: boolean; courses?: string[]; assignments?: boolean; analysis?: boolean } = {},
 ): Promise<SeededStudent> {
   const d = await db();
   const id = randomToken(6);
@@ -78,6 +82,7 @@ export async function seedStudent(
         })),
       );
       if (opts.assignments) await seedAssignments(d, user._id, accountId);
+      if (opts.assignments && opts.analysis) await seedAnalysis(d, user._id);
     }
   }
   const { token, expiresAt } = await createSession(d, user._id, "playwright");
@@ -149,4 +154,79 @@ async function seedAssignments(
     ...base,
     listing: [item("e2e-a1", "Seeded lab report", 12), item("e2e-a2", "Seeded problem set", 20)],
   });
+}
+
+/**
+ * A stored analysis of "Seeded lab report", written through the same repository the worker
+ * uses. The evidence quotes the seeded description at its real offsets.
+ */
+async function seedAnalysis(d: Awaited<ReturnType<typeof db>>, userId: ObjectId) {
+  const a = (await listAssignments(d, userId)).find((x) => x.title === "Seeded lab report");
+  if (!a?.originalDescription) throw new Error("seed: no lab report");
+  const quote = "Seeded instructions";
+  const start = a.originalDescription.indexOf(quote);
+  const { run } = await createAnalysisRun(d, { assignment: a, trigger: "student" });
+  await completeAnalysisRun(
+    d,
+    run,
+    {
+      outcome: "analyzed",
+      model: "e2e-fixture-model",
+      promptVersion: "extract-v1",
+      durationMs: 1,
+      proposedCount: 2,
+      rejectedCount: 1,
+      requirements: [
+        {
+          text: "Follow the seeded instructions",
+          type: "deliverable",
+          verification: "verified",
+          evidence: {
+            sourceId: "description",
+            quote,
+            charStart: start,
+            charEnd: start + quote.length,
+            page: null,
+          },
+          rejectionReason: null,
+        },
+        {
+          text: "Write it in Java",
+          type: "language",
+          verification: "rejected",
+          evidence: null,
+          rejectionReason: "Quote not found in any source.",
+        },
+      ],
+      deadlineMentions: [],
+      ambiguities: [],
+      missingFields: [
+        {
+          field: "gradingCriteria",
+          label: "Grading criteria",
+          explanation: "No rubric or grading criteria were found in the provided sources.",
+        },
+      ],
+      validation: [
+        {
+          name: "Evidence",
+          status: "warning",
+          detail: "1 of 2 proposed requirements had no matching quote and was dropped.",
+        },
+      ],
+      injectionFindings: [],
+    },
+    [
+      {
+        sourceId: "description",
+        sourceType: "coursework_description",
+        label: "Classroom description",
+        contentHash: "e2e",
+        chars: a.originalDescription.length,
+        sourceUrl: null,
+      },
+    ],
+    ["spec.pdf"],
+  );
+  if (!(await getAssignmentAnalysis(d, userId, a._id)).completed) throw new Error("seed: analysis");
 }

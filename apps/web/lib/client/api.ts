@@ -37,6 +37,21 @@ export async function apiFetch<T>(
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     credentials: "same-origin",
   });
+  return readResponse<T>(res);
+}
+
+/** Multipart upload (the browser sets the boundary), with the CSRF header. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { Accept: "application/json", "x-acadely-csrf": csrfToken() },
+    body: form,
+    credentials: "same-origin",
+  });
+  return readResponse<T>(res);
+}
+
+async function readResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {

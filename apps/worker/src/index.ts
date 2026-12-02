@@ -1,4 +1,4 @@
-import { closeMongo, getDb, pingMongo } from "@acadely/database";
+import { closeMongo, ensureDatabase, getDb, pingMongo } from "@acadely/database";
 import {
   bullConnection,
   defaultJobOptions,
@@ -21,6 +21,7 @@ import {
 } from "./processors/maintenance";
 import { scheduleSyncs } from "./processors/schedule-syncs";
 import { throttle } from "./throttle";
+import { startAnalysisWorker } from "./workers/analysis-worker";
 import { startSyncWorker } from "./workers/sync-worker";
 
 const env = loadWorkerEnv();
@@ -59,6 +60,9 @@ syncQueue.on("error", (err) => logConnectionError("sync-queue", err));
 const syncWorker = startSyncWorker(env, log);
 syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
 
+const analysisWorker = startAnalysisWorker(env, log);
+analysisWorker.on("error", (err) => logConnectionError("analysis-worker", err));
+
 const maintenanceWorker = new Worker(
   queueNames.maintenance,
   createMaintenanceProcessor(heartbeat, {
@@ -94,6 +98,16 @@ log.info(
   "worker starting",
 );
 
+// Apply collection validators and indexes (idempotent). Some guarantees depend on them, e.g.
+// the unique index allowing one active analysis per assignment, so an older database is
+// brought up to date here even if `npm run db:init` wasn't re-run after an upgrade.
+try {
+  const schema = await ensureDatabase(await getDb(env.MONGODB_URI, env.MONGODB_DB));
+  log.info(schema, "database schema ensured");
+} catch (err) {
+  log.error({ err: (err as Error).message }, "couldn't apply the database schema");
+}
+
 // Idempotent: upserting the same scheduler id never creates duplicates across restarts.
 // This resolves once Redis is reachable.
 await maintenanceQueue.upsertJobScheduler(
@@ -123,6 +137,7 @@ async function shutdown(signal: string) {
   healthServer.close();
   await maintenanceWorker.close();
   await syncWorker?.close();
+  await analysisWorker.close();
   await syncQueue.close();
   await maintenanceQueue.close();
   await closeMongo();

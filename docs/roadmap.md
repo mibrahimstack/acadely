@@ -34,6 +34,8 @@ Phases follow the project brief. A phase is complete only when its acceptance cr
 | 11 | Deployment | Production config, images, health checks, backups, privacy template, deployment.md | A fresh environment deploys from the docs alone. |
 | 12 | Portfolio | README polish, diagrams, screenshots, demo script, evaluation results | Another developer reproduces the local setup from the README. |
 
+**Phase 5 status (in progress):** the code, tests, evaluation dataset and scorer are done; the acceptance criterion "evaluation report generated from real runs" waits for Ollama to be installed on this machine. No metric is claimed until then.
+
 **Phase 3 status (✅):** verified with a real Google sign-in on 2026-11-30: a school account connected, a refresh token stored encrypted, and 34 courses synced. Revocation and disconnect have only been exercised against a fake Google so far; try **Settings → Disconnect** once to confirm with real Google.
 
 ## Risk register

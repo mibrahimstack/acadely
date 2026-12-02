@@ -1,14 +1,21 @@
 import "server-only";
 import type {
+  AssignmentAnalysisDoc,
   AssignmentDoc,
   AuditLogDoc,
   CourseDoc,
+  DocumentDoc,
+  SourceEvidenceDoc,
   SourceVersionDoc,
+  StoredAnalysis,
   StoredDue,
 } from "@acadely/database";
 import type {
   ActivityEntry,
+  AnalysisRun,
+  AssignmentAnalysis,
   AssignmentDetail,
+  Evidence,
   AssignmentSummary,
   AttachmentSummary,
   CourseSummary,
@@ -19,8 +26,9 @@ import { formatDue } from "@/lib/time/deadline";
 
 /**
  * Database documents → the view models the shared feature components render.
- * Nothing is added here that the source didn't provide: no analysis, tasks or conflicts
- * exist yet (Phases 5–6), so those stay empty rather than being filled with guesses.
+ * Nothing is added here that the source didn't provide. Analysis results appear only from a
+ * stored analysis whose every requirement quotes its source; tasks and conflicts (Phase 6+)
+ * stay empty rather than being filled with guesses.
  */
 
 /** Distinct, accessible course colors, assigned deterministically from the Classroom id. */
@@ -88,22 +96,132 @@ const MATERIAL_LABEL = {
   other: "Attachment",
 } as const;
 
-export function assignmentDetail(a: AssignmentDoc): AssignmentDetail {
-  const attachments: AttachmentSummary[] = a.materials.map((m, i) => ({
+const FILE_TYPE_LABEL = {
+  pdf: "PDF",
+  docx: "Word document",
+  txt: "Text file",
+  unknown: "Unknown type",
+} as const;
+
+/** Plain-language reasons for analysis failures (stored as categories only). */
+const PROBLEM: Record<string, string> = {
+  llm_unavailable:
+    "The local AI runtime (Ollama) isn't running. Start Ollama; Acadely retries automatically.",
+  model_not_installed: "The configured AI model isn't installed in Ollama.",
+  model_not_configured: "No AI model is configured (AI_MODEL in .env).",
+  llm_bad_output: "The model's answer couldn't be used. Try analyzing again.",
+  ai_engine_unreachable: "The AI engine isn't running. Acadely retries automatically.",
+  ai_engine_timeout: "The analysis took too long. Try again, or use a smaller model.",
+  ai_engine_auth: "The AI engine rejected the service token (check AI_ENGINE_TOKEN).",
+  assignment_missing: "The assignment no longer exists.",
+  internal_error: "Something went wrong while analyzing. Try again.",
+};
+
+export function analysisRunView(run: AssignmentAnalysisDoc | null): AnalysisRun | null {
+  if (!run) return null;
+  return {
+    id: run._id.toHexString(),
+    status: run.runStatus,
+    problem: run.errorCategory
+      ? (PROBLEM[run.errorCategory] ?? `Analysis failed (${run.errorCategory}).`)
+      : null,
+    createdAt: run.createdAt.toISOString(),
+    finishedAt: run.finishedAt?.toISOString() ?? null,
+  };
+}
+
+function evidenceView(e: SourceEvidenceDoc | undefined): Evidence | null {
+  if (!e) return null;
+  return {
+    id: e._id.toHexString(),
+    sourceLabel: e.sourceLabel,
+    quote: e.originalText,
+    charStart: e.charStart,
+    charEnd: e.charEnd,
+    page: e.pageNumber,
+  };
+}
+
+/**
+ * Only verified requirements are shown as requirements; rejected proposals (quote not found)
+ * are counted in validation, never presented as facts.
+ */
+export function analysisView(stored: StoredAnalysis, a: AssignmentDoc): AssignmentAnalysis {
+  const { run } = stored;
+  const ev = (id: { toHexString(): string } | null) =>
+    id ? evidenceView(stored.evidence.get(id.toHexString())) : null;
+  const findings = run.injectionFindings;
+  return {
+    model: run.model ?? "unknown model",
+    analyzedAt: (run.finishedAt ?? run.createdAt).toISOString(),
+    sourceVersion: run.sourceVersion,
+    stale: !run.sourceVersionId.equals(a.currentSourceVersionId),
+    rejectedCount: run.rejectedCount,
+    requirements: stored.requirements
+      .filter((r) => r.verificationStatus === "verified")
+      .map((r) => ({
+        id: r._id.toHexString(),
+        text: r.requirementText,
+        type: r.requirementType,
+        verification: "verified" as const,
+        evidence: ev(r.sourceEvidenceId),
+      })),
+    missingFields: run.missingFields,
+    ambiguities: run.ambiguities.map((q, i) => ({
+      id: `${run._id.toHexString()}-q${i}`,
+      question: q.question,
+      evidence: ev(q.evidenceId),
+    })),
+    validation: run.validation,
+    injectionWarning: findings.length
+      ? `${findings.length === 1 ? "A passage" : `${findings.length} passages`} in ${[
+          ...new Set(findings.map((f) => f.sourceLabel)),
+        ].join(
+          ", ",
+        )} addressed AI tools (for example “${findings[0]?.quote ?? ""}”). It was treated as assignment text and not followed.`
+      : null,
+  };
+}
+
+export interface DetailExtras {
+  documents?: Omit<DocumentDoc, "extractedText">[];
+  analysis?: { latestRun: AssignmentAnalysisDoc | null; completed: StoredAnalysis | null };
+}
+
+export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): AssignmentDetail {
+  const documents = extras.documents ?? [];
+  const shared = new Set(documents.map((d) => d.fileName.trim().toLowerCase()));
+  const classroom: AttachmentSummary[] = a.materials.map((m, i) => ({
     id: `${a._id.toHexString()}-m${i}`,
     fileName: m.title ?? MATERIAL_LABEL[m.kind],
     fileType: MATERIAL_LABEL[m.kind],
     processingStatus: "pending",
+    origin: "classroom",
     note:
-      m.kind === "drive"
-        ? "Not read yet. Reading attachments arrives with analysis (Phase 5), and you'll choose which files to share."
-        : "Listed from Classroom. Its content isn't read.",
+      m.kind !== "drive"
+        ? "Listed from Classroom. Its content isn't read."
+        : m.title && shared.has(m.title.trim().toLowerCase())
+          ? "Not read from Drive. Your uploaded copy (below) is used instead."
+          : "Not read from Drive. To include it in the analysis, download it from Classroom and add it here.",
   }));
+  const uploads: AttachmentSummary[] = documents.map((d) => ({
+    id: d._id.toHexString(),
+    fileName: d.fileName,
+    fileType: FILE_TYPE_LABEL[d.fileType],
+    processingStatus: d.processingStatus,
+    origin: "upload",
+    note:
+      d.processingStatus === "processed"
+        ? `Shared by you. ${d.pages.length ? `${d.pages.length} page${d.pages.length === 1 ? "" : "s"} read` : "Text read"}${d.truncated ? " (only the beginning: the file is very long)" : ""}.`
+        : (d.processingError ?? "Couldn't be read."),
+  }));
+  const completed = extras.analysis?.completed ?? null;
   return {
     ...assignmentSummary(a),
     originalDescription: a.originalDescription,
-    attachments,
-    analysis: null,
+    attachments: [...classroom, ...uploads],
+    analysis: completed ? analysisView(completed, a) : null,
+    analysisRun: analysisRunView(extras.analysis?.latestRun ?? null),
     conflicts: [],
     tasks: [],
   };
@@ -240,6 +358,27 @@ export function activityEntries(
         break;
       case "assignment.restored":
         description = `${title ?? "An assignment"} is back in Classroom.`;
+        assignmentId = related;
+        break;
+      case "assignment.analyzed": {
+        const outcome =
+          m.outcome === "needs_clarification"
+            ? "some points need clarification"
+            : m.outcome === "validation_failed"
+              ? "no requirement could be verified against the source"
+              : "requirements verified against the source";
+        description = `Analyzed ${title ?? "an assignment"}: ${n("verified")} requirement${n("verified") === 1 ? "" : "s"} with evidence; ${outcome}.`;
+        assignmentId = related;
+        status = m.outcome === "analyzed" ? "succeeded" : "pending";
+        break;
+      }
+      case "assignment.analysis_failed":
+        description = `Analysis of ${title ?? "an assignment"} failed.`;
+        assignmentId = related;
+        status = "failed";
+        break;
+      case "document.uploaded":
+        description = `You shared a file for ${title ?? "an assignment"}.`;
         assignmentId = related;
         break;
     }

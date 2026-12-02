@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@acadely/ai-client": "*",
     "@acadely/database": "*",
     "@acadely/google": "*",
     "@acadely/queue": "*",

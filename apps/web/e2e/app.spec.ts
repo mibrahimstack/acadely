@@ -183,7 +183,7 @@ test.describe("signed-in assignments (Phase 4)", () => {
     await expect(page.getByText("spec.pdf")).toBeVisible();
   });
 
-  test("dashboard says assignments are awaiting analysis instead of 'nothing to review'", async ({
+  test("dashboard says how many assignments aren't analyzed instead of 'nothing to review'", async ({
     page,
     context,
   }) => {
@@ -191,8 +191,9 @@ test.describe("signed-in assignments (Phase 4)", () => {
       await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
     );
     await page.goto("/app/dashboard");
-    await expect(page.getByText("Awaiting analysis")).toBeVisible();
-    await expect(page.getByText(/haven’t been analyzed yet/)).toBeVisible();
+    await expect(page.getByText("Of analyzed work; 2 not analyzed yet")).toBeVisible();
+    await expect(page.getByText(/2 active assignments haven’t been analyzed yet/)).toBeVisible();
+    await expect(page.getByText("Nothing needs review.")).toHaveCount(0);
     await expect(page.getByText("Tasks done")).toHaveCount(0);
   });
 
@@ -228,4 +229,63 @@ test.describe("signed-in assignments (Phase 4)", () => {
       expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
     });
   }
+});
+
+test.describe("signed-in analysis (Phase 5)", () => {
+  test("a stored analysis shows only verified requirements, each with its quote", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        analysis: true,
+      }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded lab report" }).click();
+    const list = page.getByRole("list", { name: "Extracted requirements" });
+    await expect(list.getByText("Follow the seeded instructions")).toBeVisible();
+    await expect(list.getByText(/“Seeded instructions”: Classroom description/)).toBeVisible();
+    // The proposal without a matching quote is never shown as a requirement.
+    await expect(page.getByText("Write it in Java")).toHaveCount(0);
+    await expect(
+      page.getByText(/1 more proposed without a matching quote were dropped/),
+    ).toBeVisible();
+    // The quoted span is highlighted in the original instructions.
+    await expect(page.locator("mark", { hasText: "Seeded instructions" })).toBeVisible();
+    await expect(page.getByText("Grading criteria: unknown")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Analyze again" })).toBeVisible();
+    await page.getByRole("tab", { name: /Checks/ }).click();
+    await expect(
+      page.getByText(/1 of 2 proposed requirements had no matching quote/),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add a file" })).toBeVisible();
+  });
+
+  test("Analyze queues one run per assignment and shows it waiting", async ({ page, context }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded problem set" }).click();
+    await expect(
+      page.getByText("Not analyzed. No interpretation is shown without an analysis."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Analyze", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Analyzing…" })).toBeDisabled();
+    // Asking again while it's queued returns the same run rather than a second one.
+    const id = page.url().split("/").pop();
+    const csrf = (await context.cookies()).find((c) => c.name === "acadely_csrf")?.value ?? "";
+    const again = await page.request.post(`/api/assignments/${id}/analyze`, {
+      headers: { "x-acadely-csrf": csrf, origin: "http://localhost:3100" },
+    });
+    expect(again.status()).toBe(202);
+    expect((await again.json()).created).toBe(false);
+    const status = await (await page.request.get(`/api/assignments/${id}/analysis`)).json();
+    expect(["queued", "running"]).toContain(status.run.status);
+    expect(status.analysis).toBeNull();
+  });
 });

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, FileText, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { DocumentUpload, RemoveDocumentButton } from "./document-upload";
 
 const checkIcon = { passed: CheckCircle2, failed: XCircle, warning: AlertTriangle } as const;
 const checkTone = {
@@ -56,7 +57,14 @@ const fileStatus: Record<
   failed: { label: "Failed", className: "bg-destructive-soft text-destructive" },
 };
 
-export function AttachmentsPanel({ attachments }: { attachments: AttachmentSummary[] }) {
+export function AttachmentsPanel({
+  attachments,
+  uploadFor,
+}: {
+  attachments: AttachmentSummary[];
+  /** Assignment id: enables sharing and removing files (real app only). */
+  uploadFor?: string;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -83,12 +91,16 @@ export function AttachmentsPanel({ attachments }: { attachments: AttachmentSumma
                   </div>
                   {f.note ? <p className="text-muted-foreground text-xs">{f.note}</p> : null}
                 </div>
+                {uploadFor && f.origin === "upload" ? (
+                  <RemoveDocumentButton documentId={f.id} fileName={f.fileName} />
+                ) : null}
               </li>
             ))}
           </ul>
         ) : (
           <p className="text-muted-foreground text-sm">No attachments.</p>
         )}
+        {uploadFor ? <DocumentUpload assignmentId={uploadFor} /> : null}
       </CardContent>
     </Card>
   );

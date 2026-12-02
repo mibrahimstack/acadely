@@ -40,7 +40,8 @@ export function InstructionsPanel({
 }: {
   description: string | null;
   analysis: AssignmentAnalysis | null;
-  onClarify: (ambiguity: Ambiguity) => void;
+  /** Omitted where clarifications can't be stored yet; the questions still show. */
+  onClarify?: (ambiguity: Ambiguity) => void;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const requirements = analysis?.requirements ?? [];
@@ -89,7 +90,7 @@ export function InstructionsPanel({
           <CardTitle>AI interpretation</CardTitle>
           <CardDescription>
             {analysis
-              ? `${requirements.length} requirements extracted by ${analysis.model}. Each must quote its source.`
+              ? `${requirements.length} requirement${requirements.length === 1 ? "" : "s"} found by ${analysis.model}, each backed by an exact quote.${analysis.rejectedCount ? ` ${analysis.rejectedCount} more proposed without a matching quote were dropped.` : ""}`
               : "Not analyzed. No interpretation is shown without an analysis."}
           </CardDescription>
         </CardHeader>
@@ -173,7 +174,7 @@ function Ambiguities({
   onClarify,
 }: {
   items: Ambiguity[];
-  onClarify: (a: Ambiguity) => void;
+  onClarify?: (a: Ambiguity) => void;
 }) {
   return (
     <section className="space-y-2">
@@ -190,13 +191,17 @@ function Ambiguities({
             {q.evidence ? (
               <p className="text-muted-foreground text-xs">Source: “{q.evidence.quote}”</p>
             ) : null}
-            <button
-              type="button"
-              onClick={() => onClarify(q)}
-              className="text-primary text-xs font-medium underline-offset-4 hover:underline"
-            >
-              Add your clarification
-            </button>
+            {onClarify ? (
+              <button
+                type="button"
+                onClick={() => onClarify(q)}
+                className="text-primary text-xs font-medium underline-offset-4 hover:underline"
+              >
+                Add your clarification
+              </button>
+            ) : (
+              <p className="text-muted-foreground text-xs">Ask your instructor to confirm.</p>
+            )}
           </li>
         ))}
       </ul>

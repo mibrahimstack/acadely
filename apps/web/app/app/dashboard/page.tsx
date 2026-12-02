@@ -43,7 +43,6 @@ async function Dashboard() {
         courses={courses}
         assignments={details}
         activity={activity}
-        analysisEnabled={false}
         showTasks={false}
       />
 

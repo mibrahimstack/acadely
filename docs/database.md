@@ -86,11 +86,11 @@ Indexes: `{ entityId: 1, version: 1 }` unique; `{ entityId: 1, contentHash: 1 }`
 - **Duplicate ids** in one listing are counted and stored once.
 - **Concurrency:** the unique `(userId, provider, providerAssignmentId)` index, the unique `(entityId, version)` index, and an optimistic `sourceVersion` check on update. A lost race is skipped, so a version is never written twice or skipped (tested with parallel syncs).
 
-### assignmentRequirements
+### assignmentRequirements *(✅ P5: method `llm_quoted`, status verified or rejected; also `order`, `rejectionReason`, `createdAt`)*
 `assignmentId`, `userId`, `analysisId`, `requirementText` (normalized wording), `requirementType` (`deliverable` \| `format` \| `constraint` \| `grading_criterion` \| `deadline` \| `language` \| `resource` \| `other`), `sourceEvidenceId`, `extractionMethod` (`structured_field` \| `llm_quoted` \| `student_clarification`), `verificationStatus` (`verified` \| `unverified` \| `rejected` \| `needs_clarification`), `isOptionalSuggestion: false`.
 Indexes: `{ assignmentId: 1, analysisId: 1 }`.
 
-### sourceEvidence
+### sourceEvidence *(✅ P5: also `assignmentId`, `analysisId`, `sourceLabel`; `sourceId` is `"description"` or a document id; index `{ analysisId: 1 }` added)*
 | Field | Notes |
 |---|---|
 | userId, sourceType (`coursework_description` \| `attachment` \| `announcement` \| `email` \| `material` \| `student_clarification`), sourceId | |
@@ -103,8 +103,9 @@ Indexes: `{ assignmentId: 1, analysisId: 1 }`.
 
 Indexes: `{ userId: 1, sourceId: 1 }`.
 
-### ➕ assignmentAnalyses
-One per analysis run: `assignmentId`, `userId`, `sourceVersionId`, `model` (`provider/model@digest`), `promptVersion`, `fields` (each `{ value, evidenceIds[], extractionMethod, validationStatus }`), `ambiguities[]`, `missingFields[]`, `validation` (`{ passed, checks: [{ name, status, detail }] }`), `createdAt`.
+### ➕ assignmentAnalyses *(✅ P5)*
+One per analysis run: `assignmentId`, `userId`, `sourceVersionId` and `sourceVersion` (the version it read), `trigger` (student or sync), `runStatus` (queued, running, completed, failed), `active: true` only while queued or running, `outcome` (analyzed, needs_clarification, validation_failed), `model` (Ollama tag), `promptVersion`, `sources[]` (`{ sourceId, sourceType, label, contentHash, chars }`: exactly what was read), `unreadAttachments[]`, `ambiguities[]` (`{ question, evidenceId }`), `deadlineEvidenceIds[]`, `missingFields[]`, `validation[]` (`{ name, status, detail }`), `injectionFindings[]`, `proposedCount`, `rejectedCount`, `durationMs`, `errorCategory` (category only), `createdAt`, `startedAt`, `finishedAt`.
+Indexes: `{ assignmentId: 1, createdAt: -1 }`; `{ userId: 1, assignmentId: 1, runStatus: 1 }`; `{ assignmentId: 1 }` **unique, partial on `active: true`**, so a second request while one runs returns the same run instead of starting another.
 
 ### ➕ conflicts
 `userId`, `assignmentId`, `field`, `candidates` (`[{ value, evidenceId, sourceType }]`), `status` (`open` \| `resolved`), `resolution` (`{ chosenCandidate | customValue, resolvedBy: "student", resolvedAt }`).
@@ -113,7 +114,7 @@ One per analysis run: `assignmentId`, `userId`, `sourceVersionId`, `model` (`pro
 `userId`, `assignmentId`, `title`, `description`, `dependencies` (task ids), `status` (`todo` \| `in_progress` \| `done` \| `skipped`), `taskType` (`required` — derived from verified requirements, or `suggestion` — labeled optional), `generatedBy` (`agent` \| `student`), `evidenceReferences`, `estimate` (`{ minutes, label: "AI estimate" }`?), `planVersion`, `createdAt`, `updatedAt`, `completedAt`.
 Indexes: `{ userId: 1, assignmentId: 1, status: 1 }`.
 
-### documents
+### documents *(✅ P5 uploads: no `storageLocation`, because the original file isn't kept (docs/security.md §5); `fileType` is pdf, docx or txt detected from the bytes; plus `truncated`; unreadable files are refused, not stored)*
 `userId`, `assignmentId?`, `courseId?`, `origin` (`classroom_attachment` \| `upload` \| `drive_picker`), `providerFileId?`, `fileName`, `fileType` (verified MIME type), `sizeBytes`, `sha256`, `storageLocation` (local disk/object-store key; never public), `extractedText`, `pages` (`[{ page, charStart, charEnd }]`), `processingStatus` (`pending` \| `processed` \| `unsupported` \| `inaccessible` \| `failed`), `processingError?`, `version`, `embeddedAt?`.
 Indexes: `{ userId: 1, assignmentId: 1 }`; `{ userId: 1, sha256: 1 }`.
 

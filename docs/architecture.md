@@ -111,10 +111,26 @@ scheduler ──► sync:account(userId)
 - Idempotency: `jobId = sync:{accountId}:{windowStart}`, so one sync runs per account per window. Analysis jobs are keyed by `sourceVersionId`, so the same content is never analyzed twice.
 - Change detection uses Classroom `updateTime` and a SHA-256 hash of the normalized payload. Both are kept because `updateTime` alone does not cover attachment changes.
 
-### 3.3 Assignment analysis (summary; detail in Phase 5/6)
-`retrieve source → fetch accessible attachments → parse → LLM extraction (structured, quote-backed) → deterministic validation → persist → plan tasks → notify`
+### 3.3 Assignment analysis *(✅ P5; planning and notifications in P6/P8)*
+```
+student clicks Analyze ─▶ web: POST /api/assignments/:id/analyze
+   creates an assignmentAnalyses run (queued; one active run per assignment)
+   └─▶ Redis "analysis" queue (job id = run id; concurrency 1)
+        └─▶ worker: description + the student's uploaded files (extracted text)
+             └─▶ AI engine POST /v1/analysis/run
+                  1. drop empty sources, cap the total at 18,000 characters (cut reported)
+                  2. Ollama, schema-constrained JSON: requirements, deadline mentions and
+                     ambiguities, each with an exact quote and source id
+                  3. deterministic: find every quote in the sources (offsets, page);
+                     reject the rest; compare written dates with Classroom's due date;
+                     flag injection; decide missing fields, checks and status
+             ◀── result ─ worker stores evidence, requirements and the run; updates the
+                          assignment's verificationStatus only if it's still the same version
+web polls GET /api/assignments/:id/analysis and shows the stored result
+```
+Uploads take a separate, synchronous path: `POST /api/assignments/:id/documents` → AI engine `/v1/parse` → `documents` (text only). Classroom Drive attachments are not fetched; they are listed in the analysis as unread.
 
-The LLM must return, for every field, an exact quote from the source. The **validator** is deterministic code. It checks that each quote exists verbatim (after whitespace normalization) in the referenced source text and records the character offsets. A field whose quote cannot be found is rejected and stored as `unverified`. It is never silently kept.
+The model proposes; code decides. A requirement whose quote can't be found is stored as `rejected` (kept for the record, never shown as a requirement). Status is `validation_failed` when nothing could be verified, `needs_clarification` when an ambiguity or a date conflict needs the student, and `analyzed` otherwise. A sync that brings a new version resets the assignment to `pending`, and the page marks the old analysis as describing an earlier version.
 
 ### 3.4 Assistant (RAG)
 `question → embed → Qdrant top-k (filtered by userId + courseId) → relevance threshold → answer grounded in passages with [n] citations → citation check (every [n] maps to a retrieved chunk) → stream`

@@ -8,9 +8,12 @@ WORKDIR /srv
 COPY package.json package-lock.json ./
 COPY apps/worker/package.json apps/worker/
 COPY apps/web/package.json apps/web/
+COPY packages/ai-client/package.json packages/ai-client/
 COPY packages/config/package.json packages/config/
 COPY packages/database/package.json packages/database/
+COPY packages/google/package.json packages/google/
 COPY packages/queue/package.json packages/queue/
+COPY packages/security/package.json packages/security/
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/validation/package.json packages/validation/
 # tsx (root devDependency) runs the TypeScript sources, so dev deps are included.

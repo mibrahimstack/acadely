@@ -26,6 +26,7 @@ const nextConfig: NextConfig = {
   // Internal workspace packages ship TypeScript source.
   transpilePackages: [
     "@acadely/database",
+    "@acadely/ai-client",
     "@acadely/google",
     "@acadely/security",
     "@acadely/queue",

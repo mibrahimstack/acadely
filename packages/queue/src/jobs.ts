@@ -42,3 +42,31 @@ export const syncJobOptions = {
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
   removeOnFail: false,
 } as const;
+
+// ---------------------------------------------------------------- analysis (Phase 5)
+
+export const analysisJobNames = {
+  analyze: "analyze-assignment",
+} as const;
+
+/** The run document (assignmentAnalyses) is created by the producer before enqueueing. */
+export interface AnalysisJob {
+  userId: string; // ObjectId hex
+  analysisId: string; // ObjectId hex
+}
+
+/** One job per run; enqueueing the same run twice is a no-op. */
+export function analysisJobId(analysisId: string): string {
+  return `analysis-${analysisId}`;
+}
+
+/**
+ * Retries cover a local model runtime that is temporarily down (e.g. Ollama still starting).
+ * Analyses are slow on a CPU, so the backoff is long and attempts are few.
+ */
+export const analysisJobOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 30_000 },
+  removeOnComplete: { age: 7 * 24 * 60 * 60, count: 1000 },
+  removeOnFail: false,
+} as const;

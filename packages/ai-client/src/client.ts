@@ -1,0 +1,134 @@
+import type { z } from "zod";
+import {
+  analysisResultSchema,
+  parseResponseSchema,
+  type AnalysisResult,
+  type AnalyzeRequest,
+  type ParseResponse,
+} from "./schemas";
+
+/**
+ * A failed AI engine call. `category` is safe to store and show (no content); `retryable`
+ * says whether trying again later can help (engine or model runtime temporarily down).
+ */
+export class AiEngineError extends Error {
+  constructor(
+    readonly category: string,
+    readonly retryable: boolean,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AiEngineError";
+  }
+}
+
+export interface AiEngineClientOptions {
+  baseUrl: string;
+  token: string;
+  fetch?: typeof fetch;
+}
+
+/** Parsing is quick; analysis runs a local model on a CPU and can take minutes. */
+const PARSE_TIMEOUT_MS = 60_000;
+const ANALYZE_TIMEOUT_MS = 11 * 60_000; // engine's own model timeout is 10 minutes
+
+async function errorFrom(res: Response): Promise<AiEngineError> {
+  let code: string | undefined;
+  let message: string | undefined;
+  try {
+    const body = (await res.json()) as { detail?: { code?: unknown; message?: unknown } };
+    if (typeof body.detail?.code === "string") code = body.detail.code;
+    if (typeof body.detail?.message === "string") message = body.detail.message;
+  } catch {
+    // not JSON; fall through to the status-based category
+  }
+  const msg = message ?? `AI engine responded ${res.status}`;
+  switch (res.status) {
+    case 401:
+      return new AiEngineError(
+        "ai_engine_auth",
+        false,
+        "The AI engine rejected the service token.",
+      );
+    case 413:
+      return new AiEngineError("file_too_large", false, msg);
+    case 422:
+      return new AiEngineError(code ?? "invalid_request", false, msg);
+    case 502:
+      return new AiEngineError(code ?? "llm_bad_output", true, msg);
+    case 503:
+      return new AiEngineError(code ?? "llm_unavailable", true, msg);
+    default:
+      return new AiEngineError(code ?? "ai_engine_error", res.status >= 500, msg);
+  }
+}
+
+export function createAiEngineClient(opts: AiEngineClientOptions) {
+  const doFetch = opts.fetch ?? fetch;
+  const url = (path: string) => new URL(path, opts.baseUrl).toString();
+
+  async function call(path: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await doFetch(url(path), {
+        ...init,
+        headers: { ...init.headers, authorization: `Bearer ${opts.token}` },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      const timedOut = err instanceof DOMException && err.name === "TimeoutError";
+      return Promise.reject(
+        new AiEngineError(
+          timedOut ? "ai_engine_timeout" : "ai_engine_unreachable",
+          true,
+          timedOut ? "The AI engine didn't answer in time." : "The AI engine isn't reachable.",
+        ),
+      );
+    }
+    if (!res.ok) throw await errorFrom(res);
+    return res.json();
+  }
+
+  function validated<T>(schema: z.ZodType<T>, value: unknown): T {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success)
+      throw new AiEngineError(
+        "ai_engine_bad_response",
+        false,
+        "The AI engine returned an unexpected response (version mismatch?).",
+      );
+    return parsed.data;
+  }
+
+  return {
+    /** Extracts text from PDF, DOCX or plain-text bytes. The type is detected by the engine. */
+    async parse(bytes: Uint8Array): Promise<ParseResponse> {
+      const body = await call(
+        "/v1/parse",
+        {
+          method: "POST",
+          headers: { "content-type": "application/octet-stream" },
+          body: bytes as NonNullable<RequestInit["body"]>,
+        },
+        PARSE_TIMEOUT_MS,
+      );
+      return validated(parseResponseSchema, body);
+    },
+
+    /** Runs quote-backed extraction and deterministic validation. */
+    async analyze(req: AnalyzeRequest): Promise<AnalysisResult> {
+      const body = await call(
+        "/v1/analysis/run",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(req),
+        },
+        ANALYZE_TIMEOUT_MS,
+      );
+      return validated(analysisResultSchema, body);
+    },
+  };
+}
+
+export type AiEngineClient = ReturnType<typeof createAiEngineClient>;

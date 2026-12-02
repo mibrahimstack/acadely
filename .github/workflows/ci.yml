@@ -65,7 +65,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run python -m ruff check .
       - run: uv run python -m ruff format --check .
-      - run: uv run python -m mypy app tests
+      - run: uv run python -m mypy app tests evaluation
       - run: uv run python -m pytest
 
   integration:

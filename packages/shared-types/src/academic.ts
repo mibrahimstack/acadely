@@ -145,11 +145,19 @@ export interface AttachmentSummary {
   fileType: string;
   processingStatus: "pending" | "processed" | "unsupported" | "inaccessible" | "failed";
   note: string | null;
+  /** "upload": a copy the student shared with Acadely (deletable). Defaults to "classroom". */
+  origin?: "classroom" | "upload";
 }
 
 export interface AssignmentAnalysis {
   model: string;
   analyzedAt: string;
+  /** The assignment version this analysis read. */
+  sourceVersion?: number;
+  /** True when the assignment changed after this analysis (it describes an older version). */
+  stale?: boolean;
+  /** Proposed requirements dropped because their quote wasn't found in any source. */
+  rejectedCount?: number;
   requirements: Requirement[];
   missingFields: MissingField[];
   ambiguities: Ambiguity[];
@@ -157,10 +165,24 @@ export interface AssignmentAnalysis {
   injectionWarning: string | null;
 }
 
+export type AnalysisRunStatus = "queued" | "running" | "completed" | "failed";
+
+/** The latest analysis request and where it stands (the UI polls this). */
+export interface AnalysisRun {
+  id: string;
+  status: AnalysisRunStatus;
+  /** A plain-language reason when the run failed or is waiting to retry. */
+  problem: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
 export interface AssignmentDetail extends AssignmentSummary {
   originalDescription: string | null;
   attachments: AttachmentSummary[];
   analysis: AssignmentAnalysis | null;
+  /** Latest analysis run (real app only). */
+  analysisRun?: AnalysisRun | null;
   conflicts: Conflict[];
   tasks: PlanTask[];
 }

@@ -95,7 +95,17 @@ export const collections = {
     name: "assignmentAnalyses",
     userScoped: true,
     required: ["userId", "assignmentId", "sourceVersionId"],
-    indexes: [{ key: { assignmentId: 1, createdAt: -1 }, name: "assignment_created" }],
+    indexes: [
+      { key: { assignmentId: 1, createdAt: -1 }, name: "assignment_created" },
+      { key: { userId: 1, assignmentId: 1, runStatus: 1 }, name: "user_assignment_status" },
+      // At most one queued/running analysis per assignment (`active` is unset when a run ends).
+      {
+        key: { assignmentId: 1 },
+        unique: true,
+        partialFilterExpression: { active: true },
+        name: "assignment_active_unique",
+      },
+    ],
   }),
   assignmentRequirements: spec({
     name: "assignmentRequirements",
@@ -107,7 +117,10 @@ export const collections = {
     name: "sourceEvidence",
     userScoped: true,
     required: ["userId", "sourceType", "sourceId", "originalText", "contentHash"],
-    indexes: [{ key: { userId: 1, sourceId: 1 }, name: "user_source" }],
+    indexes: [
+      { key: { userId: 1, sourceId: 1 }, name: "user_source" },
+      { key: { analysisId: 1 }, name: "analysis" },
+    ],
   }),
   conflicts: spec({
     name: "conflicts",
