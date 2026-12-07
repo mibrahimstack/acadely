@@ -153,7 +153,30 @@
 - Fixed in passing: the web and worker Dockerfiles didn't copy the `google` and `security` workspace manifests.
 
 **Not done / not verified**
-- **No real model run yet:** Ollama isn't installed, so the evaluation report and a real end-to-end analysis are pending. This blocks the phase's acceptance criterion.
+- Rubric criteria are often missed and few ambiguities are raised (measured; see docs/testing.md). Not fixed.
+- The evaluation set also guided the prompt, so its numbers are optimistic; no held-out set yet.
 - Automatic analysis after a sync (only on-demand for now; a CPU model takes minutes per assignment).
 - Reading Classroom Drive attachments directly; OCR for scanned PDFs.
 - Storing student clarifications (`POST /api/assignments/:id/clarifications`).
+
+## 2026-12-03 — Phase 5: real model evaluation
+**Done**
+- Ollama installed (models stored on D:). Three small models evaluated on all 8 cases: granite4.2:3b, lfm3:1.7b, qwen3.5:2b. Results committed under `services/ai-engine/evaluation/results/`.
+- `think: false` on every request (with a fallback): reasoning traces made one case take 264 s instead of 12 s on this CPU.
+- Found by evaluation: a model stored a requirement quoting the injected passage. Now a requirement or deadline quoting flagged text (to the end of its line) is discarded in code, and the Prompt injection check says how many were.
+- Quotes must be non-empty in the decoding schema (one model emitted empty quotes). Prompt is now `extract-v3`.
+
+**Decisions**
+- **granite4.2:3b** as the default model: best and most stable recall with high precision; about 35 s per assignment on this machine.
+
+## 2026-12-07: Phase 5, end to end with real Classroom data
+**Done**
+- Ran the full stack (web, worker, AI engine, Ollama with granite4.2:3b, MongoDB, Redis) signed in with a real student account; Classroom sync of 34 courses and 109 assignments.
+- **Found on a real assignment:** a Final Year Project brief (2,675 characters) whose deliverables are a bulleted list. The model joined six list lines into one quote ("A; B; C"), which appears nowhere, so the validator rejected it and only 1 requirement survived. Now a quote that isn't found whole is split at semicolons and line breaks; if *every* piece is found verbatim, each becomes its own requirement, described by its own words. If any piece is missing, the whole proposal is still rejected. Re-run: 7 verified, 0 rejected, each matching a deliverable in the brief.
+- Upload path checked in the real app: a `.txt` file added to an assignment with two unread Drive attachments showed as *Read*; the next analysis quoted it with the file name as the source; removing it and analyzing again left only the description's requirements. The test file was deleted afterwards.
+- **Found:** after adding or removing a shared file, the previous analysis wasn't marked out of date, so a removed file's requirements stayed on screen without a hint. An analysis is now stale when the set of readable uploads differs from the files it read, and the notice says "The assignment or your shared files changed".
+- **Found:** an AI-engine API test read `AI_MODEL` from the developer's `.env` and called the real model. The test fixture now pins `AI_MODEL` empty; no test can reach a real model.
+
+**Not done / not verified**
+- Analyses of real briefs took 115–155 s on this CPU (longer than the 35 s median on the short evaluation cases).
+- The upload check used a text file; PDF and Word parsing is covered by unit tests, not by this manual run.

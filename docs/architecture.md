@@ -123,7 +123,7 @@ student clicks Analyze ─▶ web: POST /api/assignments/:id/analyze
                      ambiguities, each with an exact quote and source id
                   3. deterministic: find every quote in the sources (offsets, page);
                      reject the rest; compare written dates with Classroom's due date;
-                     flag injection; decide missing fields, checks and status
+                     flag injection (and drop quotes of it); decide missing fields, checks and status
              ◀── result ─ worker stores evidence, requirements and the run; updates the
                           assignment's verificationStatus only if it's still the same version
 web polls GET /api/assignments/:id/analysis and shows the stored result

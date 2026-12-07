@@ -78,9 +78,9 @@ docs/                 Architecture, database, API, security, Google, roadmap, te
    (`.venv/bin/python` on macOS/Linux.)
 6. For assignment analysis, install Ollama, pull a model and name it in `.env`:
    ```bash
-   ollama pull qwen3:1.7b      # example; see docs/testing.md "Evaluation" for measured models
+   ollama pull granite4.2:3b   # the measured default; see docs/testing.md "Evaluation results"
    ```
-   Then set `AI_MODEL=qwen3:1.7b` and restart the AI engine. On an 8 GB machine without a GPU, keep to models of about 1–4 B parameters; an analysis takes from several seconds to a few minutes.
+   Then set `AI_MODEL=granite4.2:3b` and restart the AI engine. On an 8 GB machine without a GPU, keep to models of about 1–4 B parameters; an analysis takes from several seconds to a few minutes.
 7. Check everything is connected: open http://localhost:3000/api/health. It returns `200` with every service `"ok"`, or `503` naming the services that are down.
 
 Full stack in containers instead: `docker compose --profile app up --build`.
@@ -117,7 +117,7 @@ On macOS/Linux, run mypy directly: `uv run python -m mypy app tests evaluation`.
 Analysis quality is measured against a hand-labelled dataset with a real local model:
 ```bash
 cd services/ai-engine
-.venv/Scripts/python -m evaluation.run --model qwen3:1.7b
+.venv/Scripts/python -m evaluation.run --model granite4.2:3b
 ```
 Browser tests (Playwright + axe accessibility checks) run against a production build:
 ```bash

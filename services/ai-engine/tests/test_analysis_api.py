@@ -108,11 +108,30 @@ def test_analysis_keeps_only_quotes_found_in_the_source(
         ("Implement a scheduler", "verified"),
         ("Use Rust", "rejected"),
     ]
-    assert data["model"] == "test-model:1b" and data["prompt_version"] == "extract-v1"
+    assert data["model"] == "test-model:1b" and data["prompt_version"] == "extract-v3"
     # Constrained decoding: the request carries the output schema; temperature 0.
     assert sent[0]["format"]["title"] == "ModelExtraction"
     assert sent[0]["options"]["temperature"] == 0
+    assert sent[0]["think"] is False  # no reasoning trace: ~25x slower on a CPU
     assert sent[0]["model"] == "test-model:1b"
+
+
+def test_model_that_rejects_the_think_flag_is_asked_again_without_it(
+    model_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[dict[str, Any]] = []
+
+    def fake_post(url: str, json: dict[str, Any], timeout: float) -> httpx.Response:
+        sent.append(dict(json))
+        if "think" in json:
+            req = httpx.Request("POST", "http://ollama/api/chat")
+            return httpx.Response(400, json={"error": "think value not supported"}, request=req)
+        return ollama_reply(EXTRACTION)
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    res = model_client.post("/v1/analysis/run", json=body(), headers=AUTH)
+    assert res.status_code == 200
+    assert ["think" in b for b in sent] == [True, False]
 
 
 def test_ollama_down_is_retryable(

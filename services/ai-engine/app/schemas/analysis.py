@@ -4,7 +4,7 @@ The model never decides what is true. It proposes requirements with verbatim quo
 deterministic code (app/services/quotes.py) accepts only quotes that exist in a source.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -61,18 +61,24 @@ class AnalyzeRequest(BaseModel):
 # ---------------------------------------------------------------- model output (JSON schema for constrained decoding)
 
 
+# Constrains decoding only: small models otherwise emit empty quotes. Not enforced by Pydantic,
+# so one empty quote is rejected on its own instead of failing the whole response.
+_NON_EMPTY: dict[str, Any] = {"minLength": 1}
+
+
 class ProposedRequirement(BaseModel):
     text: str = Field(description="The requirement in a few plain words.", max_length=300)
     type: RequirementType
     quote: str = Field(
         description="Exact words copied from the source that state this requirement.",
         max_length=600,
+        json_schema_extra=_NON_EMPTY,
     )
     source_id: str = Field(description="id of the source the quote is copied from.")
 
 
 class ProposedQuote(BaseModel):
-    quote: str = Field(max_length=600)
+    quote: str = Field(max_length=600, json_schema_extra=_NON_EMPTY)
     source_id: str
 
 
@@ -80,7 +86,11 @@ class ProposedAmbiguity(BaseModel):
     question: str = Field(
         description="What is unclear, as a question to the student.", max_length=300
     )
-    quote: str = Field(description="Exact unclear words copied from the source.", max_length=600)
+    quote: str = Field(
+        description="Exact unclear words copied from the source.",
+        max_length=600,
+        json_schema_extra=_NON_EMPTY,
+    )
     source_id: str
 
 

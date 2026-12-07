@@ -1,5 +1,5 @@
-import { getAssignmentAnalysis } from "@acadely/database";
-import { analysisRunView, analysisView } from "@/features/app/assignment-views";
+import { getAssignmentAnalysis, listAssignmentDocuments } from "@acadely/database";
+import { analysisRunView, analysisView, readableUploadIds } from "@/features/app/assignment-views";
 import { guardApi } from "@/lib/server/api";
 import { ownAssignment } from "@/lib/server/assignment-route";
 import { appDb } from "@/lib/server/db";
@@ -14,15 +14,16 @@ export async function GET(request: Request, ctx: RouteContext<"/api/assignments/
   const db = await appDb();
   const found = await ownAssignment(db, guard.current, (await ctx.params).id);
   if (!found.ok) return found.response;
-  const { latestRun, completed } = await getAssignmentAnalysis(
-    db,
-    guard.current.user._id,
-    found.assignment._id,
-  );
+  const [{ latestRun, completed }, documents] = await Promise.all([
+    getAssignmentAnalysis(db, guard.current.user._id, found.assignment._id),
+    listAssignmentDocuments(db, guard.current.user._id, found.assignment._id),
+  ]);
   return Response.json(
     {
       run: analysisRunView(latestRun),
-      analysis: completed ? analysisView(completed, found.assignment) : null,
+      analysis: completed
+        ? analysisView(completed, found.assignment, readableUploadIds(documents))
+        : null,
       verificationStatus: found.assignment.verificationStatus,
     },
     { headers: { "Cache-Control": "no-store" } },

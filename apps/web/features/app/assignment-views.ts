@@ -146,7 +146,16 @@ function evidenceView(e: SourceEvidenceDoc | undefined): Evidence | null {
  * Only verified requirements are shown as requirements; rejected proposals (quote not found)
  * are counted in validation, never presented as facts.
  */
-export function analysisView(stored: StoredAnalysis, a: AssignmentDoc): AssignmentAnalysis {
+/**
+ * `currentUploads`: ids of the readable files the student has shared now, or null when not
+ * known. An analysis is stale when the assignment changed or that set of files changed (a file
+ * added, or one removed whose requirements would otherwise still be shown).
+ */
+export function analysisView(
+  stored: StoredAnalysis,
+  a: AssignmentDoc,
+  currentUploads: string[] | null = null,
+): AssignmentAnalysis {
   const { run } = stored;
   const ev = (id: { toHexString(): string } | null) =>
     id ? evidenceView(stored.evidence.get(id.toHexString())) : null;
@@ -155,7 +164,9 @@ export function analysisView(stored: StoredAnalysis, a: AssignmentDoc): Assignme
     model: run.model ?? "unknown model",
     analyzedAt: (run.finishedAt ?? run.createdAt).toISOString(),
     sourceVersion: run.sourceVersion,
-    stale: !run.sourceVersionId.equals(a.currentSourceVersionId),
+    stale:
+      !run.sourceVersionId.equals(a.currentSourceVersionId) ||
+      (currentUploads !== null && !sameUploads(run, currentUploads)),
     rejectedCount: run.rejectedCount,
     requirements: stored.requirements
       .filter((r) => r.verificationStatus === "verified")
@@ -186,6 +197,20 @@ export function analysisView(stored: StoredAnalysis, a: AssignmentDoc): Assignme
 export interface DetailExtras {
   documents?: Omit<DocumentDoc, "extractedText">[];
   analysis?: { latestRun: AssignmentAnalysisDoc | null; completed: StoredAnalysis | null };
+}
+
+function sameUploads(run: AssignmentAnalysisDoc, current: string[]): boolean {
+  const read = new Set(
+    run.sources.filter((s) => s.sourceType === "attachment").map((s) => s.sourceId),
+  );
+  return read.size === current.length && current.every((id) => read.has(id));
+}
+
+/** Ids of the shared files an analysis would read (the worker reads processed ones only). */
+export function readableUploadIds(documents: Pick<DocumentDoc, "_id" | "processingStatus">[]) {
+  return documents
+    .filter((d) => d.processingStatus === "processed")
+    .map((d) => d._id.toHexString());
 }
 
 export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): AssignmentDetail {
@@ -220,7 +245,9 @@ export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): A
     ...assignmentSummary(a),
     originalDescription: a.originalDescription,
     attachments: [...classroom, ...uploads],
-    analysis: completed ? analysisView(completed, a) : null,
+    analysis: completed
+      ? analysisView(completed, a, extras.documents ? readableUploadIds(documents) : null)
+      : null,
     analysisRun: analysisRunView(extras.analysis?.latestRun ?? null),
     conflicts: [],
     tasks: [],

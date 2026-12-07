@@ -94,7 +94,8 @@ export function AnalysisControl({
           </span>
         ) : stale ? (
           <span className="text-warning">
-            The assignment changed since the last analysis. Analyze again to update it.
+            The assignment or your shared files changed since the last analysis. Analyze again to
+            update it.
           </span>
         ) : null}
       </p>

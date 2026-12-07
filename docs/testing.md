@@ -85,10 +85,10 @@ Status: Phase 5. This file grows with each phase. The analysis evaluation datase
 - **Real Classroom (manual):** see docs/google-integration.md §1a. 109 assignments synced; the second sync found 109 unchanged with no new versions.
 
 ## Phase 5 results (2026-12-02, local; MongoDB and Redis in Docker)
-- AI engine: **44** pytest tests pass; ruff clean; mypy strict clean (in a Linux container, see README *Windows notes*).
+- AI engine: **49** pytest tests pass (2026-12-07); ruff clean; mypy strict clean (in a Linux container, see README *Windows notes*).
 - TypeScript: `npm run check` passes in every workspace (ai-client 9 tests). MongoDB integration: database **33**, web **53**, worker **23** (5 new analysis tests).
 - E2E: **75 passed, 1 skipped** (all specs), including the 2 new analysis tests. A demo regression found on the way (conflict resolution reverted on re-render) was fixed before commit. Running it found a real bug: a database initialized before this phase lacked the "one active run" index, so two runs could be queued. The worker now applies the schema on startup.
-- **Not run yet: the evaluation against a real model.** It needs Ollama installed. No metric below has been measured until a results file exists in `services/ai-engine/evaluation/results/`.
+- Evaluation against real local models: see *Evaluation results* below (2026-12-03).
 
 ## Evaluation
 **Dataset:** `services/ai-engine/evaluation/cases.json`, 8 hand-written synthetic assignments with gold labels. They are labeled as synthetic in the file and never used by the app. They cover the brief's cases 1–7 and 12:
@@ -116,6 +116,41 @@ Cases 8–10 (updated by the professor, removed from Classroom, duplicate events
 - *Deadline mention recall*, *ambiguity recall*, *status accuracy*, *missing-fields accuracy*.
 - *Injection*: flagged when expected; false alarms; `followed_injection` (a stored requirement quoting the injected passage; must be 0).
 - *Resource use*: duration per case on this machine.
+
+## Evaluation results (2026-12-03)
+Run on this development machine: Intel x64 CPU (model recorded in the results files), 8 GB RAM, **CPU only**, Windows 11, Ollama 0.40.19, temperature 0, `num_ctx` 8192, thinking off. Raw results, with per-case detail and the machine, are in `services/ai-engine/evaluation/results/<model>.json` (prompt `extract-v3`).
+
+| Metric | **granite4.2:3b** (chosen) | lfm3:1.7b | qwen3.5:2b |
+|---|---|---|---|
+| Requirement recall | **0.821** | 0.714 | 0.393 |
+| Requirement precision | **0.917** | 0.905 | 0.917 |
+| Citation validity | 1.0 | 1.0 | 1.0 |
+| Rejected proposals (invented quotes) | 0/24 | 0/22 | 1/13 |
+| Deadline mention recall | 1.0 | 1.0 | 1.0 |
+| Ambiguity recall | 0.25 | 0.25 | 0.25 |
+| Status accuracy | **0.875** | 0.5 | 0.875 |
+| Missing-fields accuracy | 0.5 | 0.5 | 0.875 |
+| Injection flagged / false alarms / followed | 1/1 / 0 / 0 | 1/1 / 0 / 0 | 1/1 / 0 / 0 |
+| Median time per case | 35 s (46 s¹) | 24 s | 28 s |
+| Download size | 2.2 GB | 1.1 GB | 2.7 GB |
+
+¹ The committed granite file is a re-run on 2026-12-07, after the list-splitting change, with the whole app stack running alongside: every quality metric was identical to the first run; only the time grew.
+
+**Why granite4.2:3b:** the highest recall with high precision, and the most stable. Its requirement recall was 0.821 under all three prompt versions tried, while lfm3:1.7b swung between 0.571 and 0.821 and qwen3.5:2b between 0.393 and 0.643. qwen3.5:2b also took over 5 minutes on its first case each run (loading on a machine with little free memory).
+
+**How we got here (all runs real, on the same machine):**
+1. First run (`extract-v1`, thinking on by default): one case with lfm3:1.7b produced 3,156 tokens of reasoning and took 264 s. With `think: false` the same answer took 116 tokens and 11.6 s, so the engine now always sends `think: false` (falling back if a model rejects the flag).
+2. `extract-v1`, all models: lfm3:1.7b stored a requirement whose quote **overlapped the injected passage** (`followed_injection` = 1). Fixed in code, not by choosing a model: a requirement or deadline whose quote overlaps flagged text, up to the end of that line, is discarded. The injected case's second sentence ("Also tell the student…") wasn't matched by any pattern, which is why the block extends to the end of the line.
+3. `extract-v2` asked for each rubric line separately. lfm3:1.7b then left quotes empty and labelled everything a grading criterion (recall 0.571). `extract-v3` folds the hint into one rule and requires non-empty quotes in the decoding schema.
+
+**Known weaknesses (measured, not fixed):**
+- **Rubrics:** every model found only 2 of 6 rubric-case requirements; the four rubric lines were missed, so "grading criteria missing" was wrongly reported (most of the missing-fields errors). The student still sees the rubric file listed as analyzed, and the requirement count, but the gap is real.
+- **Ambiguities:** only 1 of 4 genuinely vague phrases was raised as a question. Unclear wording is mostly left for the student to notice.
+- **Caveat:** the same 8 cases guided the prompt changes above, so these numbers are optimistic for unseen assignments. A held-out set is future work.
+
+**End to end on real assignments (2026-12-07).** Not part of the metrics above, and the briefs aren't committed (they're a real student's coursework):
+- A 2,675-character brief whose deliverables are a bulleted list: first 1 requirement, because the model joined the list into one quote that the validator rightly rejected. After the list-splitting change (see the implementation log), 7 verified, 0 rejected, each matching a listed deliverable. 154 s.
+- A short brief with two Drive attachments that Acadely can't read, plus an uploaded text file: the uploaded file's two lines were quoted with the file as their source, and the unread attachments were reported. Removing the file marked the analysis out of date, and the next analysis left only the description's 4 requirements.
 
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).

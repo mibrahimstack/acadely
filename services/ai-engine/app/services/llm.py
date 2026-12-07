@@ -56,6 +56,9 @@ class OllamaClient:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "format": schema.model_json_schema(),
             "stream": False,
+            # No reasoning trace: on a CPU it multiplied generation time ~25x (3,156 vs 116
+            # tokens measured), and correctness comes from quote verification, not reasoning.
+            "think": False,
             # Deterministic, and a context window that fits small models on 8 GB machines.
             "options": {"temperature": 0, "num_ctx": self._num_ctx},
         }
@@ -69,6 +72,13 @@ class OllamaClient:
                 raise LlmModelMissing(
                     f'Model "{self._model}" isn\'t installed (run: ollama pull {self._model})'
                 )
+            if res.status_code == 400 and "think" in res.text.lower() and "think" in body:
+                # Some models reject the flag entirely; send the request without it.
+                del body["think"]
+                try:
+                    res = httpx.post(f"{self._base}/api/chat", json=body, timeout=self._timeout)
+                except httpx.TransportError as exc:
+                    raise LlmUnavailable(f"Ollama isn't reachable at {self._base}") from exc
             if res.status_code >= 400:
                 raise LlmError(f"Ollama returned HTTP {res.status_code}")
             content = res.json().get("message", {}).get("content", "")
