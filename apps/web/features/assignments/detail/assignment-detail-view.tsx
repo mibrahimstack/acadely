@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { RelativeTime } from "@/features/workspace/relative-time";
+import { apiFetch, ApiRequestError } from "@/lib/client/api";
 import { isOpen } from "@/lib/time/deadline";
 import { CourseTag, DueLabel, SourceStatusBadge, StatusBadge, VerificationBadge } from "../badges";
 import { AnalysisControl } from "./analysis-control";
@@ -34,6 +35,7 @@ import { AttachmentsPanel, ValidationPanel } from "./checks-panel";
 import { ConflictsPanel } from "./conflicts-panel";
 import { InstructionsPanel } from "./instructions-panel";
 import { HistoryPanel, type HistoryEntry } from "./history-panel";
+import { PlanControl } from "./plan-control";
 import { TaskPlan } from "./task-plan";
 
 const providerName = {
@@ -76,11 +78,9 @@ export function AssignmentDetailView({
   const saved = (what: string) =>
     toast.success(what, { description: demo ? "Demo mode: this change isn’t saved." : undefined });
 
-  const toggleTask = (id: string, done: boolean) => {
+  const setTaskStatus = (id: string, status: "done" | "todo") =>
     setA((cur) => {
-      const tasks = cur.tasks.map((t) =>
-        t.id === id ? { ...t, status: done ? ("done" as const) : ("todo" as const) } : t,
-      );
+      const tasks = cur.tasks.map((t) => (t.id === id ? { ...t, status } : t));
       return {
         ...cur,
         tasks,
@@ -90,7 +90,22 @@ export function AssignmentDetailView({
         },
       };
     });
-    saved(done ? "Task completed" : "Task reopened");
+
+  const toggleTask = (id: string, done: boolean) => {
+    const status = done ? ("done" as const) : ("todo" as const);
+    const before = a.tasks.find((t) => t.id === id)?.status === "done" ? "done" : "todo";
+    setTaskStatus(id, status);
+    if (demo) {
+      saved(done ? "Task completed" : "Task reopened");
+      return;
+    }
+    // Real app: saved on the server; the change is undone if saving fails.
+    apiFetch(`/api/tasks/${id}`, { method: "PATCH", body: { status } }).catch((err: unknown) => {
+      setTaskStatus(id, before);
+      toast.error("Couldn’t save the task", {
+        description: err instanceof ApiRequestError ? err.message : undefined,
+      });
+    });
   };
 
   const resolveConflict = (conflictId: string, index: number) => {
@@ -248,7 +263,16 @@ export function AssignmentDetailView({
             </Alert>
           ) : null}
         </TabsContent>
-        <TabsContent value="plan">
+        <TabsContent value="plan" className="space-y-4">
+          {!demo ? (
+            <PlanControl
+              assignmentId={a.id}
+              initialRun={a.planRun ?? null}
+              hasPlan={a.tasks.length > 0}
+              hasAnalysis={requirements.length > 0}
+              stale={a.planStale ?? false}
+            />
+          ) : null}
           <TaskPlan tasks={a.tasks} requirements={requirements} onToggle={toggleTask} />
         </TabsContent>
         <TabsContent value="checks" className="grid gap-6 lg:grid-cols-2">

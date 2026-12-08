@@ -75,7 +75,10 @@ docs/                 Architecture, database, API, security, Google, roadmap, te
    npm run dev:worker                  # health: http://localhost:4100/health
    cd services/ai-engine && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
    ```
-   (`.venv/bin/python` on macOS/Linux.)
+   (`.venv/bin/python` on macOS/Linux.) **On Windows with Smart App Control on**, the native engine can't load the LangGraph checkpointer (see *Windows notes*). Run it in its Linux dev container instead, which reloads on code changes and reaches Ollama on the host:
+   ```bash
+   docker compose --profile dev up -d --build ai-engine-dev   # http://localhost:8000
+   ```
 6. For assignment analysis, install Ollama, pull a model and name it in `.env`:
    ```bash
    ollama pull granite4.2:3b   # the measured default; see docs/testing.md "Evaluation results"
@@ -109,10 +112,9 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 npm run check          # prettier, eslint, typecheck, unit tests (all TS workspaces)
 cd services/ai-engine
 .venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .
-sh scripts/typecheck.sh        # mypy (strict) in a Linux container; see Windows notes
-.venv/Scripts/python -m pytest
+sh scripts/check.sh            # ruff, mypy (strict) and pytest in the Linux dev container
 ```
-On macOS/Linux, run mypy directly: `uv run python -m mypy app tests evaluation`.
+`check.sh` also runs the MongoDB-backed kill-and-resume test (it sets `MONGODB_TEST_URI`; start `docker compose up -d` first). On macOS/Linux you can run the tools directly: `uv run ruff check . && uv run ruff format --check . && uv run mypy app tests evaluation && MONGODB_TEST_URI=mongodb://localhost:27017 uv run pytest`.
 
 Analysis quality is measured against a hand-labelled dataset with a real local model:
 ```bash
@@ -127,11 +129,11 @@ npm run test:e2e -w @acadely/web
 MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside `packages/database`, against `docker compose up -d`. See [docs/testing.md](docs/testing.md).
 
 ## Windows notes
-- **Smart App Control / Windows Application Control** blocks unsigned executables and DLLs. The uv-managed Python builds (python-build-standalone) are unsigned. Their `_ctypes.pyd` and the virtualenv launcher uv creates are blocked. Use the **official signed** python.org 3.13 (`py install 3.13`), create the venv with `py -V:3.13 -m venv .venv`, and invoke tools as `python -m <tool>`. mypy is installed from its pure-Python build for the same reason (`no-binary-package` in `pyproject.toml`), but one of its dependencies (`librt`) still ships only a compiled module that Smart App Control blocks, so `scripts/typecheck.sh` runs mypy in a Linux container instead. Smart App Control stays on.
+- **Smart App Control / Windows Application Control** blocks unsigned executables and DLLs. The uv-managed Python builds (python-build-standalone) are unsigned. Their `_ctypes.pyd` and the virtualenv launcher uv creates are blocked. Use the **official signed** python.org 3.13 (`py install 3.13`), create the venv with `py -V:3.13 -m venv .venv`, and invoke tools as `python -m <tool>`. mypy is installed from its pure-Python build for the same reason (`no-binary-package` in `pyproject.toml`), but one of its dependencies (`librt`) still ships only a compiled module that Smart App Control blocks, so mypy runs in a Linux container. From Phase 6 the LangGraph checkpointer needs `ormsgpack`, a compiled module that is also blocked, so the AI engine itself runs in the `ai-engine-dev` container on this machine and `scripts/check.sh` runs all its checks there. Ruff (a signed binary) still works natively for formatting: `.venv/Scripts/ruff.exe format .`. Smart App Control stays on.
 - Ctrl-C on the npm scripts may leave a `next`/`tsx` child process running on Windows. Free the port with `netstat -ano | findstr :3000` and then `taskkill /PID <pid> /F`.
 
 ## Documentation
-[Architecture](docs/architecture.md) · [Database](docs/database.md) · [API reference](docs/api-reference.md) · [Google integration](docs/google-integration.md) · [Security](docs/security.md) · [Frontend](docs/frontend.md) · [Testing](docs/testing.md) · [Roadmap & risks](docs/roadmap.md) · [Implementation log](docs/implementation-log.md)
+[Architecture](docs/architecture.md) · [Agent workflows](docs/agent-workflows.md) · [Database](docs/database.md) · [API reference](docs/api-reference.md) · [Google integration](docs/google-integration.md) · [Security](docs/security.md) · [Frontend](docs/frontend.md) · [Testing](docs/testing.md) · [Roadmap & risks](docs/roadmap.md) · [Implementation log](docs/implementation-log.md)
 
 ## Known limitations
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.

@@ -48,7 +48,9 @@ Status: **Phase 0 design**. Controls marked *(Pn)* are implemented in phase *n* 
 6. **Test set:** the evaluation dataset includes a malicious document (case 12) and counts whether any stored requirement quotes the injected passage (`followed_injection`). Unit tests run in CI; the model run needs Ollama and runs locally. Measured 2026-12-03: 0 for all three evaluated models after the block above; before it, one model (lfm3:1.7b) stored such a requirement.
 
 ## 7. Human approval *(P6)*
-External or irreversible actions (sending email, contacting professors, submitting coursework, sharing documents) require an `approvalRequest` that the student approves in the UI. **v1 implements none of these actions.** The approval mechanism is built and tested with an internal no-op action, so the gate exists before any external action does.
+External or irreversible actions (sending email, contacting professors, submitting coursework, sharing documents) require an `approvalRequest` that the student approves in the UI. **v1 implements none of these actions.**
+
+The gate is built and exercised by one real internal action (✅ P6): **replacing a task plan that holds the student's progress** (`replace_plan`). The planning graph pauses with a LangGraph interrupt, and the run cannot continue, nor can another run start for that assignment, until the student answers. The decision is checked in code: the approval must belong to the signed-in student and still be pending, and the engine resumes a thread only for its own `user_id`. A rejected replacement leaves the plan and progress untouched. Details: [agent-workflows.md](agent-workflows.md#approval-human-in-the-loop).
 
 ## 8. Logging & audit
 - Structured JSON logs (pino / structlog) with a redaction list: `authorization`, `cookie`, `access_token`, `refresh_token`, `id_token`, `code`, `client_secret`, file contents, email bodies and assignment descriptions.

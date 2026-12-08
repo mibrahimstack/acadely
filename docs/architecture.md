@@ -63,7 +63,7 @@ flowchart LR
 - Proxies assistant chat to the AI engine as a stream and adds the user's identity and authorization.
 
 ### 2.2 `apps/worker` — Node.js background processor
-- BullMQ queues: `sync`, `analysis`, `documents`, `notifications`, `maintenance`.
+- BullMQ queues: `sync`, `analysis`, `agent` (✅ P6: planning runs and their resumes; see [agent-workflows.md](agent-workflows.md)), `documents`, `notifications`, `maintenance`.
 - Job schedulers (BullMQ repeatable jobs) handle periodic Classroom sync per connected account, deadline scans, daily summaries and retention cleanup.
 - Calls Google APIs with decrypted tokens. It refreshes tokens and marks connections `needs_reauth` when a refresh fails.
 - Normalizes provider records, computes content hashes, detects changes and writes source versions.
@@ -75,7 +75,7 @@ flowchart LR
 ### 2.3 `services/ai-engine` — Python FastAPI + LangGraph
 - Internal only. It is not exposed to the internet and is authenticated with a shared service token (mTLS optional later).
 - Document parsing: PyMuPDF (PDF), python-docx (DOCX), plain text. Exported Google Docs arrive as DOCX or PDF bytes from the worker.
-- LangGraph graphs: assignment analysis, validation, planning, and assistant (RAG). See [agent-workflows.md](agent-workflows.md) (Phase 6).
+- LangGraph graphs: planning (✅ P6) and the assistant (RAG, Phase 7). Assignment analysis and validation run as a single call (`/v1/analysis/run`), retried whole by the worker. See [agent-workflows.md](agent-workflows.md).
 - Checkpointer: `langgraph-checkpoint-mongodb`, so workflow state survives restarts in the same MongoDB.
 - Model provider interface: `ollama` (default), with `openai_compatible` as an option. Further providers can be added behind the same protocol. Only structured-output-capable calls are used for extraction.
 - Embeddings: Sentence Transformers, in process, model configurable.
@@ -168,7 +168,7 @@ Versions are verified on 2026-11-30 and pinned by lockfiles in Phase 1. Exact pa
 | Queues | BullMQ 6.7.10, ioredis 6.1, Redis 8.12 | BullMQ needs Redis ≥ 6.2 and `maxmemory-policy noeviction` (set in compose). Redis 8.12 with BullMQ 6 stays *unverified until Docker runs*. |
 | Monorepo | **npm workspaces** | It needs nothing beyond the installed Node/npm. pnpm is not installed, and corepack is no longer bundled with recent Node. Turborepo is not added until build times justify it. |
 | Auth | Custom OAuth 2.0 + OIDC using `google-auth-library`, DB sessions | It needs fine control over incremental scopes, recorded granted scopes, encrypted token storage and revocation. Fewer moving parts than a general auth framework. |
-| AI service | Python **3.13** (official signed build), FastAPI 0.165, Pydantic 2.14, uv 0.13 lockfile. LangGraph and `langgraph-checkpoint-mongodb` arrive in Phase 6. | PyTorch has no Windows wheels for 3.15. The uv-managed (unsigned) Python is blocked by Smart App Control on the dev machine (see README). |
+| AI service | Python **3.13** (official signed build), FastAPI 0.165, Pydantic 2.14, uv 0.13 lockfile. LangGraph 1.2 and `langgraph-checkpoint-mongodb` 0.5 (✅ P6). On Windows the engine runs in a Linux dev container, because Smart App Control blocks the checkpointer's compiled `ormsgpack` dependency. | PyTorch has no Windows wheels for 3.15. The uv-managed (unsigned) Python is blocked by Smart App Control on the dev machine (see README). |
 | LLM | Ollama (local), provider-agnostic interface | Model chosen in Phase 5 by evaluation, not by preference. |
 | Embeddings | Sentence Transformers, default candidate `BAAI/bge-small-en-v1.5` (384-d) | Chosen by retrieval evaluation in Phase 7. Configurable. |
 | Vector store | **Qdrant** (Docker, local) behind `VectorStore` interface | Free, local, payload filtering by `userId`/`courseId`. MongoDB Community vector search was considered. Its self-managed availability and maturity are *unverified*, and the interface allows switching. |

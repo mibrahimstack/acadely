@@ -110,9 +110,10 @@ Indexes: `{ assignmentId: 1, createdAt: -1 }`; `{ userId: 1, assignmentId: 1, ru
 ### ➕ conflicts
 `userId`, `assignmentId`, `field`, `candidates` (`[{ value, evidenceId, sourceType }]`), `status` (`open` \| `resolved`), `resolution` (`{ chosenCandidate | customValue, resolvedBy: "student", resolvedAt }`).
 
-### agentTasks
-`userId`, `assignmentId`, `title`, `description`, `dependencies` (task ids), `status` (`todo` \| `in_progress` \| `done` \| `skipped`), `taskType` (`required` — derived from verified requirements, or `suggestion` — labeled optional), `generatedBy` (`agent` \| `student`), `evidenceReferences`, `estimate` (`{ minutes, label: "AI estimate" }`?), `planVersion`, `createdAt`, `updatedAt`, `completedAt`.
-Indexes: `{ userId: 1, assignmentId: 1, status: 1 }`.
+### agentTasks *(✅ P6)*
+`userId`, `assignmentId`, `executionId` (the run that wrote it), `analysisId` (the analysis it was planned from), `planVersion`, `order`, `title`, `requirementIds` (verified requirements it works toward), `dependsOn` (earlier task ids only, so no cycles), `taskType` (`required`: cites at least one verified requirement; `suggestion`: labelled optional), `origin` (`model` \| `coverage`: added by code for a requirement the model left out), `generatedBy` (`agent`), `status` (`todo` \| `in_progress` \| `done` \| `skipped`), `createdAt`, `updatedAt`, `completedAt`.
+Only the latest `planVersion` per assignment is kept. **No `description` and no `estimate`:** the agent doesn't write prose about the work, and a duration from a small local model would be a guess.
+Indexes: `{ userId: 1, assignmentId: 1, status: 1 }`; `{ assignmentId: 1, planVersion: -1, order: 1 }`; `{ executionId: 1 }`.
 
 ### documents *(✅ P5 uploads: no `storageLocation`, because the original file isn't kept (docs/security.md §5); `fileType` is pdf, docx or txt detected from the bytes; plus `truncated`; unreadable files are refused, not stored)*
 `userId`, `assignmentId?`, `courseId?`, `origin` (`classroom_attachment` \| `upload` \| `drive_picker`), `providerFileId?`, `fileName`, `fileType` (verified MIME type), `sizeBytes`, `sha256`, `storageLocation` (local disk/object-store key; never public), `extractedText`, `pages` (`[{ page, charStart, charEnd }]`), `processingStatus` (`pending` \| `processed` \| `unsupported` \| `inaccessible` \| `failed`), `processingError?`, `version`, `embeddedAt?`.
@@ -126,12 +127,13 @@ Indexes: `{ userId: 1, assignmentId: 1 }`; `{ userId: 1, sha256: 1 }`.
 Indexes: `{ userId: 1, idempotencyKey: 1 }` unique (duplicate prevention); `{ userId: 1, readAt: 1, createdAt: -1 }`.
 Example key: `deadline_reminder:{assignmentId}:{dueInstantISO}:{offset}`. The key includes the due instant, so a deadline change produces a new reminder rather than suppressing it.
 
-### agentExecutions
-`userId`, `workflowId` (graph name), `threadId` (LangGraph thread), `assignmentId?`, `trigger` (`sync` \| `student` \| `schedule`), `currentNode`, `executionStatus` (`queued` \| `running` \| `interrupted` \| `succeeded` \| `failed` \| `cancelled`), `checkpointId`, `attempt`, `steps` (`[{ node, status, startedAt, endedAt, summary }]`), `startedAt`, `completedAt`, `errorInformation` (sanitized).
-Indexes: `{ userId: 1, startedAt: -1 }`; `{ threadId: 1 }`.
+### agentExecutions *(✅ P6)*
+`userId`, `workflowId` (`plan_assignment`), `threadId` (the LangGraph thread: the document's own `_id` in hex), `assignmentId`, `analysisId`, `trigger` (`student`), `executionStatus` (`queued` \| `running` \| `interrupted` \| `succeeded` \| `failed` \| `cancelled`), `active` (`true` while queued, running or waiting for approval; unset after), `outcome` (`created` \| `replaced` \| `kept_existing` \| null), `attempt`, `steps` (`[{ node, summary, ms }]`, as reported by the engine, with no assignment text), `notes` (validation corrections), `model`, `promptVersion`, `errorCategory`, `startedAt`, `updatedAt`, `completedAt`.
+Indexes: `{ userId: 1, startedAt: -1 }`; `{ threadId: 1 }`; `{ assignmentId: 1, startedAt: -1 }`; `{ assignmentId: 1 }` unique where `active: true` (one active run per assignment).
 
-### ➕ approvalRequests
-`userId`, `executionId`, `action` (`send_email` \| `submit_assignment` \| … none are executable in v1), `payloadPreview`, `status` (`pending` \| `approved` \| `rejected` \| `expired`), `decidedAt`.
+### ➕ approvalRequests *(✅ P6)*
+`userId`, `executionId`, `assignmentId`, `action` (`replace_plan`: the only gated action in v1; no external action exists), `payloadPreview` (`{ message, done, total, newTasks }`), `status` (`pending` \| `approved` \| `rejected` \| `expired`), `createdAt`, `decidedAt`.
+Indexes: `{ userId: 1, status: 1 }`; `{ executionId: 1 }` unique (one request per run).
 
 ### ➕ syncRuns *(✅ P3: `scope: "courses"`, `trigger: signin|student|schedule`)*
 `userId`, `connectedAccountId`, `provider`, `startedAt`, `finishedAt`, `status`, `counts` (`{ courses, created, updated, unavailable, unchanged }`), `errorCategory?`. TTL 90 days.
@@ -145,7 +147,7 @@ Indexes: `{ userId: 1, startedAt: -1 }`; `{ threadId: 1 }`.
 Indexes: `{ userId: 1, timestamp: -1 }`. Retention: 1 year (TTL).
 
 ### LangGraph checkpoints
-Managed by `langgraph-checkpoint-mongodb` in its own collections (`checkpoints`, `checkpoint_writes`, the package defaults, confirmed at install). Every graph state stores `userId`. Deleting a user deletes their threads.
+Managed by `langgraph-checkpoint-mongodb` 0.5.1 in its own collections, `checkpoints` and `checkpoint_writes` (the package defaults, confirmed in Phase 6). Documents are keyed by `thread_id` (= the `agentExecutions` id); every graph state also stores `user_id`, and the engine refuses a thread whose `user_id` differs from the caller's. Account deletion finds the student's thread ids through `agentExecutions` and deletes both collections' documents for them first.
 
 ## Relationships
 ```mermaid

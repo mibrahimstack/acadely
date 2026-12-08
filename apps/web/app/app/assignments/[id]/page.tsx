@@ -1,6 +1,7 @@
 import {
   getAssignment,
   getAssignmentAnalysis,
+  getAssignmentPlan,
   listAssignmentDocuments,
   listAssignmentVersions,
 } from "@acadely/database";
@@ -31,12 +32,13 @@ async function AssignmentDetailPage({ params }: { params: Promise<{ id: string }
   const assignmentId = new ObjectId(id);
   const doc = await getAssignment(db, user._id, assignmentId);
   if (!doc) notFound();
-  const [versions, documents, analysis] = await Promise.all([
+  const [versions, documents, analysis, plan] = await Promise.all([
     listAssignmentVersions(db, user._id, assignmentId),
     listAssignmentDocuments(db, user._id, assignmentId),
     getAssignmentAnalysis(db, user._id, assignmentId),
+    getAssignmentPlan(db, user._id, assignmentId),
   ]);
-  const detail = assignmentDetail(doc, { documents, analysis });
+  const detail = assignmentDetail(doc, { documents, analysis, plan });
   return (
     <AssignmentDetailView
       key={detail.id}

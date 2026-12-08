@@ -291,3 +291,15 @@ export async function getAssignmentAnalysis(
     },
   };
 }
+
+/** The verified requirements of one analysis, in order (what a plan may be built from). */
+export function listVerifiedRequirements(
+  db: Db,
+  userId: ObjectId,
+  analysisId: ObjectId,
+): Promise<AssignmentRequirementDoc[]> {
+  return requirements(db)
+    .find({ userId, analysisId, verificationStatus: "verified" })
+    .sort({ order: 1 })
+    .toArray();
+}

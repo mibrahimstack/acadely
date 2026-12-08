@@ -26,13 +26,15 @@ Phases follow the project brief. A phase is complete only when its acceptance cr
 | 3 ✅ | Auth & Google | OAuth (state/PKCE/nonce), sessions, encrypted tokens, Classroom course/coursework retrieval, disconnect, error handling | Sign-in with a **real** test-user account. Courses list matches Classroom. Revocation verified. No tokens in logs or API responses (tested). |
 | 4 ✅ | Sync | Normalization, hashing, versioning, change detection, unavailable detection, schedulers, retries, sync history | Editing a test assignment in Classroom (teacher test account) is detected within one sync interval. Duplicate jobs do not create duplicates. |
 | 5 | AI analysis | Pydantic schemas, parsers, quote-backed extraction, deterministic validator, evaluation dataset (12 cases), metrics report | Evaluation report generated from real runs. No field is stored without a verifiable quote. Missing fields are reported as `null` or unknown. |
-| 6 | Agent | LangGraph graphs, Mongo checkpointer, planning, execution log, retries, approval interrupts | Kill the AI engine mid-run, restart it, and the run resumes from its checkpoint. Approval interrupt round-trip is tested. |
+| 6 ✅ | Agent | LangGraph graphs, Mongo checkpointer, planning, execution log, retries, approval interrupts | Kill the AI engine mid-run, restart it, and the run resumes from its checkpoint. Approval interrupt round-trip is tested. |
 | 7 | RAG & assistant | Chunking, embeddings, Qdrant, cited answers, citation validation, chat UI | Retrieval eval (recall@k) reported. Unanswerable questions are refused with the "not in your materials" message. Every citation resolves to a real chunk. |
 | 8 | Deadlines | Monitoring, reminders, summaries, dedupe, timezone tests | DST, date-line and changed-deadline tests pass. Zero duplicate notifications in the replay test. |
 | 9 | Gmail | Opt-in connection, academic message detection, matching, conflicts | Conflicting email and Classroom deadlines produce a visible conflict that requires student resolution. |
 | 10 | Security & QA | Full test suites, security tests, prompt-injection tests, a11y, responsive | No open critical or high findings. Test report committed. |
 | 11 | Deployment | Production config, images, health checks, backups, privacy template, deployment.md | A fresh environment deploys from the docs alone. |
 | 12 | Portfolio | README polish, diagrams, screenshots, demo script, evaluation results | Another developer reproduces the local setup from the README. |
+
+**Phase 6 status (✅):** the planning graph with MongoDB checkpoints, the worker driver with retries, the execution log, and the approval interrupt are built and tested (docs/agent-workflows.md). Kill and resume were verified on 2026-12-09: by an automated SIGKILL test after the model step, and by killing the real engine container mid-run on a real assignment. The approval round trip is tested in the engine, the worker and E2E. Not done: analysis is still a single engine call, not a graph; tasks have no time estimates by design.
 
 **Phase 5 status (✅ with known gaps):** code, tests, evaluation dataset and scorer done; three local models evaluated on real runs (docs/testing.md *Evaluation results*); granite4.2:3b chosen. Known gaps: rubric lines are often missed and few ambiguities are raised.
 
@@ -55,7 +57,7 @@ Phases follow the project brief. A phase is complete only when its acceptance cr
 | R11 | Prompt injection via assignment or attachment content | Medium | High | §6 of security.md. Malicious-doc eval cases in CI. | Dev |
 | R12 | PyMuPDF AGPL license | Low (portfolio) | Medium (commercial) | Documented. A `pypdf` fallback parser can be swapped in behind the parser interface. | Dev |
 | R13 | Free hosting tiers change or disappear | High | Low | Never assume permanence. Deployment docs list self-host options. | Dev |
-| R15 | Windows Smart App Control blocks unsigned binaries (uv Python, venv launcher, some compiled wheels; PyTorch DLLs likely) | Certain (this machine) | High for Phases 5 and 7 locally | Signed python.org builds, `python -m` invocation, pure-Python mypy. Run the AI engine in Docker (Linux) once ML dependencies land. Never disable the OS protection on the user's behalf. | Dev + Student |
+| R15 | Windows Smart App Control blocks unsigned binaries (uv Python, venv launcher, some compiled wheels; PyTorch DLLs likely) | Certain (this machine) | High for Phases 5 and 7 locally | Signed python.org builds, `python -m` invocation, pure-Python mypy. **Happened in Phase 6:** `ormsgpack` (needed by the LangGraph checkpointer) is blocked, so the AI engine now runs in a Linux dev container (`docker compose --profile dev up ai-engine-dev`) and its checks run there (`services/ai-engine/scripts/check.sh`). Never disable the OS protection on the user's behalf. | Dev + Student |
 | R14 | Scope creep (12 phases is a large build) | High | Medium | Strict phase gates. Each phase ships a working vertical slice. | Both |
 
 ## Open questions for the student

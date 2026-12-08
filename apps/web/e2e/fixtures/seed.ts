@@ -1,14 +1,20 @@
 import {
   closeMongo,
   completeAnalysisRun,
+  completeExecution,
   createAnalysisRun,
+  createPlanExecution,
   createSession,
   deleteUserData,
   findOrCreateUserForGoogle,
   getAssignmentAnalysis,
+  getAssignmentPlan,
   getDb,
+  interruptExecution,
   listAssignments,
   listCourses,
+  listVerifiedRequirements,
+  setTaskStatus,
   syncCourseAssignments,
   syncCourseListing,
   upsertGoogleAccount,
@@ -38,7 +44,14 @@ export interface SeededStudent {
 
 export async function seedStudent(
   context: BrowserContext,
-  opts: { connected?: boolean; courses?: string[]; assignments?: boolean; analysis?: boolean } = {},
+  opts: {
+    connected?: boolean;
+    courses?: string[];
+    assignments?: boolean;
+    analysis?: boolean;
+    /** A stored plan for the analyzed assignment; "approval": plus a run awaiting approval. */
+    plan?: "stored" | "approval";
+  } = {},
 ): Promise<SeededStudent> {
   const d = await db();
   const id = randomToken(6);
@@ -83,6 +96,7 @@ export async function seedStudent(
       );
       if (opts.assignments) await seedAssignments(d, user._id, accountId);
       if (opts.assignments && opts.analysis) await seedAnalysis(d, user._id);
+      if (opts.assignments && opts.analysis && opts.plan) await seedPlan(d, user._id, opts.plan);
     }
   }
   const { token, expiresAt } = await createSession(d, user._id, "playwright");
@@ -229,4 +243,62 @@ async function seedAnalysis(d: Awaited<ReturnType<typeof db>>, userId: ObjectId)
     ["spec.pdf"],
   );
   if (!(await getAssignmentAnalysis(d, userId, a._id)).completed) throw new Error("seed: analysis");
+}
+
+const fixtureReport = (summary: string) => ({
+  steps: [
+    { node: "propose", summary: "The model proposed 2 tasks.", ms: 1 },
+    { node: "validate", summary, ms: 0 },
+  ],
+  notes: [],
+  model: "e2e-fixture-model",
+  promptVersion: "plan-v1",
+});
+
+/**
+ * A stored plan for "Seeded lab report", written through the repository the worker uses:
+ * one required task citing the verified requirement and one optional suggestion after it.
+ * With "approval", the first task is done and a second run is paused for the student's
+ * decision, as the worker records it when the engine interrupts.
+ */
+async function seedPlan(
+  d: Awaited<ReturnType<typeof db>>,
+  userId: ObjectId,
+  mode: "stored" | "approval",
+) {
+  const a = (await listAssignments(d, userId)).find((x) => x.title === "Seeded lab report");
+  const { completed } = await getAssignmentAnalysis(d, userId, a!._id);
+  const analysisId = completed!.run._id;
+  const [req] = await listVerifiedRequirements(d, userId, analysisId);
+  const { execution } = await createPlanExecution(d, { assignment: a!, analysisId });
+  await completeExecution(d, execution, {
+    status: "succeeded",
+    tasks: [
+      {
+        title: "Follow the seeded instructions step by step",
+        requirementIds: [req!._id.toHexString()],
+        dependsOn: [],
+        taskType: "required",
+        origin: "model",
+      },
+      {
+        title: "Ask a classmate to read it",
+        requirementIds: [],
+        dependsOn: [0],
+        taskType: "suggestion",
+        origin: "model",
+      },
+    ],
+    ...fixtureReport("1 required task traces to verified requirements; 1 optional suggestion."),
+  });
+  if (mode === "stored") return;
+  const { tasks } = await getAssignmentPlan(d, userId, a!._id);
+  await setTaskStatus(d, userId, tasks[0]!._id, "done");
+  const second = await createPlanExecution(d, { assignment: a!, analysisId });
+  await interruptExecution(d, second.execution, fixtureReport("Checked."), {
+    message: "You've completed 1 of 2 tasks in your current plan. Replace it with a new plan?",
+    done: 1,
+    total: 2,
+    newTasks: 3,
+  });
 }

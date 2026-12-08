@@ -180,3 +180,42 @@
 **Not done / not verified**
 - Analyses of real briefs took 115–155 s on this CPU (longer than the 35 s median on the short evaluation cases).
 - The upload check used a text file; PDF and Word parsing is covered by unit tests, not by this manual run.
+
+## 2026-12-09: Phase 6, planning agent
+**Done**
+- `services/ai-engine`: a LangGraph planning graph (`propose` → `validate` → `approval`) with checkpoints in MongoDB (`langgraph-checkpoint-mongodb`). The runner is idempotent per thread: it starts, continues from a checkpoint, re-reports a pause, or returns a stored result. Endpoints `/v1/agent/plan/run` and `/v1/agent/plan/resume`. Threads are bound to their user.
+- Deterministic validation of the model's plan:
+  - required tasks must cite verified requirements;
+  - everything else is a labelled suggestion (at most 5);
+  - dependencies point only to earlier tasks;
+  - any requirement the model missed becomes a task of its own;
+  - each correction is reported as a note.
+- `packages/database`: `agentExecutions` (one active run per assignment by a partial unique index), `agentTasks` (versioned plans; only the current version kept), and `approvalRequests` (one per run). Account deletion also deletes LangGraph checkpoint threads.
+- Worker: an `agent` queue driving plan and resume jobs, with retries that continue from the checkpoint. Audit entries `plan.*` and `approval.*`.
+- Web:
+  - Endpoints: `POST/GET /api/assignments/:id/plan`, `PATCH /api/tasks/:id` and `POST /api/approvals/:id`.
+  - UI: a *Create plan* control with run status and the agent's step log, an approval card (*Replace with new plan* / *Keep current plan*), and task check-offs saved in the real app.
+  - Plan progress shows on assignment cards and in the dashboard's "Tasks done" stat. Activity entries cover planning.
+- Docs: new [agent-workflows.md](agent-workflows.md); database, security §7, API reference, architecture, testing and README updated.
+
+**Decisions**
+- **Approval gate on a real internal action:** replacing a plan that holds the student's progress. v1 has no external actions, so this is what exercises the interrupt and resume path.
+- **The engine stores only checkpoints**; the worker stores results. The thread id is the execution id, so retries and account deletion find the same thread.
+- **No time estimates.** A duration from a small local model would be a guess presented as a number, so `estimateMinutes` stays null in the real app.
+- **Plans only from verified requirements** of the latest completed analysis. Without one, `409 analysis_required` and the button is disabled with the reason.
+- **AI engine in a Linux dev container on Windows** (risk R15 happened): Smart App Control blocks `ormsgpack`, which the checkpointer needs. `scripts/check.sh` replaces `typecheck.sh` and runs ruff, mypy and pytest there. CI starts MongoDB for the Python job so the kill test runs.
+- The real dashboard now shows the "Tasks done" stat, computed from stored plan progress (it was hidden before plans existed).
+
+**Verified**
+- Automated: SIGKILL of a process mid-run after the model step, then a resume against MongoDB with no second model call.
+- Manually with the real stack (granite4.2:3b, a real analysed assignment):
+  - A first plan took 153 s (151 s in the model step).
+  - Then the engine container was killed mid-run. The worker requeued (`ai_engine_unreachable`), and after a restart the same thread continued (2 → 5 checkpoints) and finished as `replaced`.
+  - Approval by hand: ticked a task, planned again, approved on the card; the paused thread resumed and replaced the plan (audit: requested → approved → replaced).
+- **Found by the manual run:** the model put requirement labels in titles ("(R3)"), which could mislabel a task. Labels are now stripped in code and the prompt is `plan-v2`; re-run gave clean titles and added coverage tasks for two requirements the model skipped.
+
+**Not done / not verified**
+- The first task tick in the dev server didn't save when the page was reloaded within 2 s, while the new route was still compiling. A second tick saved. Not reproduced in the production build (E2E passes); if it recurs, the UI shows "Couldn't save the task" only when the request fails, not when it is cut off by leaving the page.
+- Analysis is still a single engine call, not a graph.
+- No cancel, no task text edits, no automatic planning after analysis.
+- Plan quality isn't evaluated beyond the deterministic checks. In the first manual run one task cited all 7 requirements (valid, but coarse).

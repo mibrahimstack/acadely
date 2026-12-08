@@ -1,5 +1,8 @@
 import "server-only";
 import type {
+  AgentExecutionDoc,
+  AgentTaskDoc,
+  ApprovalRequestDoc,
   AssignmentAnalysisDoc,
   AssignmentDoc,
   AuditLogDoc,
@@ -20,6 +23,8 @@ import type {
   AttachmentSummary,
   CourseSummary,
   DueDate,
+  PlanRun,
+  PlanTask,
 } from "@acadely/shared-types";
 import type { HistoryEntry } from "@/features/assignments/detail/history-panel";
 import { formatDue } from "@/lib/time/deadline";
@@ -27,8 +32,9 @@ import { formatDue } from "@/lib/time/deadline";
 /**
  * Database documents → the view models the shared feature components render.
  * Nothing is added here that the source didn't provide. Analysis results appear only from a
- * stored analysis whose every requirement quotes its source; tasks and conflicts (Phase 6+)
- * stay empty rather than being filled with guesses.
+ * stored analysis whose every requirement quotes its source; tasks only from a stored plan
+ * built from those requirements (no time estimates); conflicts (later phases) stay empty
+ * rather than being filled with guesses.
  */
 
 /** Distinct, accessible course colors, assigned deterministically from the Classroom id. */
@@ -67,7 +73,10 @@ function dueView(d: StoredDue | null): DueDate | null {
     : null;
 }
 
-export function assignmentSummary(a: AssignmentDoc): AssignmentSummary {
+export function assignmentSummary(
+  a: AssignmentDoc,
+  taskProgress: { done: number; total: number } = { done: 0, total: 0 },
+): AssignmentSummary {
   return {
     id: a._id.toHexString(),
     courseId: a.courseId.toHexString(),
@@ -84,7 +93,7 @@ export function assignmentSummary(a: AssignmentDoc): AssignmentSummary {
       version: a.sourceVersion,
     },
     maxPoints: a.sourceMetadata.maxPoints,
-    taskProgress: { done: 0, total: 0 },
+    taskProgress,
   };
 }
 
@@ -197,6 +206,77 @@ export function analysisView(
 export interface DetailExtras {
   documents?: Omit<DocumentDoc, "extractedText">[];
   analysis?: { latestRun: AssignmentAnalysisDoc | null; completed: StoredAnalysis | null };
+  plan?: StoredPlan;
+}
+
+/** The stored plan: current tasks, the latest run and its approval request. */
+export interface StoredPlan {
+  tasks: AgentTaskDoc[];
+  execution: AgentExecutionDoc | null;
+  approval: ApprovalRequestDoc | null;
+}
+
+/** Plain-language reasons for planning failures (stored as categories only). */
+const PLAN_PROBLEM: Record<string, string> = {
+  ...PROBLEM,
+  ai_engine_timeout: "Planning took too long. Try again, or use a smaller model.",
+  llm_bad_output: "The model's answer couldn't be used. Try creating the plan again.",
+  thread_not_found: "The saved planning state is gone. Create the plan again.",
+  nothing_to_resume: "This planning run has nothing left to continue. Create the plan again.",
+  no_verified_requirements:
+    "The analysis has no verified requirements, so there is nothing to plan from.",
+  internal_error: "Something went wrong while planning. Try again.",
+};
+
+export function planRunView(
+  execution: AgentExecutionDoc | null,
+  approval: ApprovalRequestDoc | null,
+): PlanRun | null {
+  if (!execution) return null;
+  const category = execution.errorCategory;
+  return {
+    id: execution._id.toHexString(),
+    status: execution.executionStatus,
+    outcome: execution.outcome,
+    problem: category ? (PLAN_PROBLEM[category] ?? `Planning failed (${category}).`) : null,
+    steps: execution.steps.map((s) => ({ node: s.node, summary: s.summary, ms: s.ms })),
+    notes: execution.notes,
+    model: execution.model,
+    approval: approval
+      ? {
+          id: approval._id.toHexString(),
+          status: approval.status,
+          message: approval.payloadPreview.message,
+          done: approval.payloadPreview.done,
+          total: approval.payloadPreview.total,
+          newTasks: approval.payloadPreview.newTasks,
+        }
+      : null,
+    startedAt: execution.startedAt.toISOString(),
+    finishedAt: execution.completedAt?.toISOString() ?? null,
+  };
+}
+
+export function planTaskView(t: AgentTaskDoc): PlanTask {
+  return {
+    id: t._id.toHexString(),
+    title: t.title,
+    description: null,
+    status: t.status,
+    taskType: t.taskType,
+    dependsOn: t.dependsOn.map((d) => d.toHexString()),
+    // Acadely doesn't estimate durations: a number here would be a guess.
+    estimateMinutes: null,
+    requirementIds: t.requirementIds.map((r) => r.toHexString()),
+  };
+}
+
+/** True when the plan was built from an older analysis than the latest completed one. */
+export function planIsStale(plan: StoredPlan, latestAnalysisId: string | null): boolean {
+  const first = plan.tasks[0];
+  return (
+    !!first && latestAnalysisId !== null && first.analysisId.toHexString() !== latestAnalysisId
+  );
 }
 
 function sameUploads(run: AssignmentAnalysisDoc, current: string[]): boolean {
@@ -241,16 +321,23 @@ export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): A
         : (d.processingError ?? "Couldn't be read."),
   }));
   const completed = extras.analysis?.completed ?? null;
+  const plan = extras.plan;
+  const tasks = plan ? plan.tasks.map(planTaskView) : [];
   return {
-    ...assignmentSummary(a),
+    ...assignmentSummary(a, {
+      done: tasks.filter((t) => t.status === "done").length,
+      total: tasks.length,
+    }),
     originalDescription: a.originalDescription,
     attachments: [...classroom, ...uploads],
     analysis: completed
       ? analysisView(completed, a, extras.documents ? readableUploadIds(documents) : null)
       : null,
     analysisRun: analysisRunView(extras.analysis?.latestRun ?? null),
+    planRun: plan ? planRunView(plan.execution, plan.approval) : null,
+    planStale: plan ? planIsStale(plan, completed ? completed.run._id.toHexString() : null) : false,
     conflicts: [],
-    tasks: [],
+    tasks,
   };
 }
 
@@ -401,6 +488,30 @@ export function activityEntries(
       }
       case "assignment.analysis_failed":
         description = `Analysis of ${title ?? "an assignment"} failed.`;
+        assignmentId = related;
+        status = "failed";
+        break;
+      case "plan.created":
+      case "plan.replaced":
+        description = `${e.action === "plan.created" ? "Created" : "Replaced"} the task plan for ${title ?? "an assignment"}: ${n("tasks")} task${n("tasks") === 1 ? "" : "s"} from verified requirements.`;
+        assignmentId = related;
+        break;
+      case "plan.kept":
+        description = `Kept your current task plan for ${title ?? "an assignment"}.`;
+        assignmentId = related;
+        break;
+      case "plan.approval_requested":
+        description = `A new plan for ${title ?? "an assignment"} needs your approval: it would replace a plan with your progress.`;
+        assignmentId = related;
+        status = "pending";
+        break;
+      case "approval.approved":
+      case "approval.rejected":
+        description = `You ${e.action === "approval.approved" ? "approved replacing" : "chose to keep"} the task plan for ${title ?? "an assignment"}.`;
+        assignmentId = related;
+        break;
+      case "plan.failed":
+        description = `Planning ${title ?? "an assignment"} failed.`;
         assignmentId = related;
         status = "failed";
         break;

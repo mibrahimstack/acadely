@@ -2,6 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import { collectionSpecs } from "../collections";
 import type { AuditLogDoc, CourseDoc, UserDoc } from "../types";
 import { getGoogleAccount } from "./accounts";
+import { deleteAgentThreads } from "./agent";
 
 /**
  * Everything stored about a student, for export. Token material is excluded (the public
@@ -37,6 +38,9 @@ export async function exportUserData(db: Db, userId: ObjectId) {
  */
 export async function deleteUserData(db: Db, userId: ObjectId): Promise<Record<string, number>> {
   const deleted: Record<string, number> = {};
+  // LangGraph checkpoints are keyed by thread, not user: delete them while the student's
+  // runs (which list their thread ids) still exist.
+  deleted.agentCheckpoints = await deleteAgentThreads(db, userId);
   for (const spec of collectionSpecs.filter((s) => s.userScoped)) {
     deleted[spec.name] = (await db.collection(spec.name).deleteMany({ userId })).deletedCount;
   }

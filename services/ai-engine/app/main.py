@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, FastAPI
 
+from app.api.agent import router as agent_router
 from app.api.analysis import router as analysis_router
 from app.api.auth import require_service_token
 from app.api.health import router as health_router
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
         return {"caller": "authenticated-service"}
 
     protected.include_router(analysis_router)
+    protected.include_router(agent_router)
     app.include_router(protected)
     return app
 

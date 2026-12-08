@@ -1,5 +1,11 @@
 import "server-only";
-import { latestSyncRun, listAssignments, listAudit, listCourses } from "@acadely/database";
+import {
+  latestSyncRun,
+  listAssignments,
+  listAudit,
+  listCourses,
+  planProgressByAssignment,
+} from "@acadely/database";
 import {
   activityEntries,
   assignmentDetail,
@@ -49,12 +55,22 @@ export const getAssignmentsData = cache(async () => {
     listAssignments(db, user._id),
     getCoursesAndSync(),
   ]);
+  const progress = await planProgressByAssignment(
+    db,
+    user._id,
+    docs.map((d) => d._id),
+  );
+  const progressOf = (d: (typeof docs)[number]) => progress.get(d._id.toHexString());
   // Only courses that have assignments, plus any active ones, appear in course filters.
   const withWork = new Set(docs.map((d) => d.courseId.toHexString()));
   return {
     docs,
-    summaries: docs.map(assignmentSummary),
-    details: docs.map((d) => assignmentDetail(d)),
+    summaries: docs.map((d) => assignmentSummary(d, progressOf(d))),
+    // Lists and the dashboard need plan progress, not the tasks themselves.
+    details: docs.map((d) => ({
+      ...assignmentDetail(d),
+      taskProgress: progressOf(d) ?? { done: 0, total: 0 },
+    })),
     courses: courseDocs
       .filter((c) => withWork.has(c._id.toHexString()) || c.sourceStatus === "available")
       .map(courseSummary),

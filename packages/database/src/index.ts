@@ -12,3 +12,4 @@ export * from "./repositories/account-data";
 export * from "./repositories/assignments";
 export * from "./repositories/analyses";
 export * from "./repositories/documents";
+export * from "./repositories/agent";

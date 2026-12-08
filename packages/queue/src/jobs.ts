@@ -70,3 +70,44 @@ export const analysisJobOptions = {
   removeOnComplete: { age: 7 * 24 * 60 * 60, count: 1000 },
   removeOnFail: false,
 } as const;
+
+// ---------------------------------------------------------------- agent (Phase 6)
+
+export const agentJobNames = {
+  /** Start (or continue after a failure) a planning run. */
+  plan: "plan-assignment",
+  /** Continue a planning run after the student's decision. */
+  resume: "resume-plan",
+} as const;
+
+/** The run (agentExecutions) is created by the producer before enqueueing. */
+export interface PlanJob {
+  userId: string; // ObjectId hex
+  executionId: string; // ObjectId hex; also the LangGraph thread id
+}
+
+/** The approval was already decided and stored by the producer. */
+export interface ResumePlanJob extends PlanJob {
+  approvalId: string;
+  decision: "approved" | "rejected";
+}
+
+export function planJobId(executionId: string): string {
+  return `plan-${executionId}`;
+}
+
+/** One resume per decision: a double-submitted decision is queued once. */
+export function resumePlanJobId(approvalId: string): string {
+  return `plan-resume-${approvalId}`;
+}
+
+/**
+ * Same budget as analyses (a CPU model is slow). A retried run continues from its LangGraph
+ * checkpoint, so finished steps aren't repeated.
+ */
+export const agentJobOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 30_000 },
+  removeOnComplete: { age: 7 * 24 * 60 * 60, count: 1000 },
+  removeOnFail: false,
+} as const;

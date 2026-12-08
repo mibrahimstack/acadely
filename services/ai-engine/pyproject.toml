@@ -7,6 +7,8 @@ license = "MIT"
 dependencies = [
     "fastapi==0.165.0",
     "httpx2==2.16.2",
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-mongodb>=0.5.1",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
     "pypdf==7.2.0",

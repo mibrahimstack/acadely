@@ -2,9 +2,13 @@ import type { z } from "zod";
 import {
   analysisResultSchema,
   parseResponseSchema,
+  planRunResultSchema,
   type AnalysisResult,
   type AnalyzeRequest,
   type ParseResponse,
+  type PlanResumeRequest,
+  type PlanRunRequest,
+  type PlanRunResult,
 } from "./schemas";
 
 /**
@@ -127,6 +131,37 @@ export function createAiEngineClient(opts: AiEngineClientOptions) {
         ANALYZE_TIMEOUT_MS,
       );
       return validated(analysisResultSchema, body);
+    },
+
+    /**
+     * Starts a planning run, or continues it from its checkpoint when called again with the
+     * same thread id (after a failure). A paused run is reported as "interrupted".
+     */
+    async planRun(req: PlanRunRequest): Promise<PlanRunResult> {
+      const body = await call(
+        "/v1/agent/plan/run",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(req),
+        },
+        ANALYZE_TIMEOUT_MS,
+      );
+      return validated(planRunResultSchema, body);
+    },
+
+    /** Continues a paused planning run with the student's decision. */
+    async planResume(req: PlanResumeRequest): Promise<PlanRunResult> {
+      const body = await call(
+        "/v1/agent/plan/resume",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(req),
+        },
+        ANALYZE_TIMEOUT_MS,
+      );
+      return validated(planRunResultSchema, body);
     },
   };
 }

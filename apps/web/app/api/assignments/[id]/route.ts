@@ -1,4 +1,9 @@
-import { getAssignment, getAssignmentAnalysis, listAssignmentDocuments } from "@acadely/database";
+import {
+  getAssignment,
+  getAssignmentAnalysis,
+  getAssignmentPlan,
+  listAssignmentDocuments,
+} from "@acadely/database";
 import { ObjectId } from "mongodb";
 import { assignmentDetail } from "@/features/app/assignment-views";
 import { guardApi } from "@/lib/server/api";
@@ -14,11 +19,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/assignments/
   const doc = await getAssignment(await appDb(), guard.current.user._id, new ObjectId(id));
   if (!doc) return apiError("NOT_FOUND", "Assignment not found.");
   const db = await appDb();
-  const [documents, analysis] = await Promise.all([
+  const [documents, analysis, plan] = await Promise.all([
     listAssignmentDocuments(db, guard.current.user._id, doc._id),
     getAssignmentAnalysis(db, guard.current.user._id, doc._id),
+    getAssignmentPlan(db, guard.current.user._id, doc._id),
   ]);
-  return Response.json(assignmentDetail(doc, { documents, analysis }), {
+  return Response.json(assignmentDetail(doc, { documents, analysis, plan }), {
     headers: { "Cache-Control": "no-store" },
   });
 }

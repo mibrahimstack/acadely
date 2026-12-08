@@ -21,6 +21,7 @@ import {
 } from "./processors/maintenance";
 import { scheduleSyncs } from "./processors/schedule-syncs";
 import { throttle } from "./throttle";
+import { startAgentWorker } from "./workers/agent-worker";
 import { startAnalysisWorker } from "./workers/analysis-worker";
 import { startSyncWorker } from "./workers/sync-worker";
 
@@ -62,6 +63,9 @@ syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
 
 const analysisWorker = startAnalysisWorker(env, log);
 analysisWorker.on("error", (err) => logConnectionError("analysis-worker", err));
+
+const agentWorker = startAgentWorker(env, log);
+agentWorker.on("error", (err) => logConnectionError("agent-worker", err));
 
 const maintenanceWorker = new Worker(
   queueNames.maintenance,
@@ -138,6 +142,7 @@ async function shutdown(signal: string) {
   await maintenanceWorker.close();
   await syncWorker?.close();
   await analysisWorker.close();
+  await agentWorker.close();
   await syncQueue.close();
   await maintenanceQueue.close();
   await closeMongo();

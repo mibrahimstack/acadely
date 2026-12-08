@@ -177,12 +177,51 @@ export interface AnalysisRun {
   finishedAt: string | null;
 }
 
+export type PlanRunStatus =
+  "queued" | "running" | "interrupted" | "succeeded" | "failed" | "cancelled";
+
+/** One step of a planning run, as the agent reported it (no assignment text). */
+export interface PlanRunStep {
+  node: string;
+  summary: string;
+  ms: number;
+}
+
+/** A change the agent may not make alone: replacing a plan that holds the student's progress. */
+export interface PlanApproval {
+  id: string;
+  status: "pending" | "approved" | "rejected" | "expired";
+  message: string;
+  done: number;
+  total: number;
+  newTasks: number;
+}
+
+/** The latest planning run and where it stands (the UI polls this). */
+export interface PlanRun {
+  id: string;
+  status: PlanRunStatus;
+  outcome: "created" | "replaced" | "kept_existing" | null;
+  /** A plain-language reason when the run failed or is waiting to retry. */
+  problem: string | null;
+  steps: PlanRunStep[];
+  notes: string[];
+  model: string | null;
+  approval: PlanApproval | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
 export interface AssignmentDetail extends AssignmentSummary {
   originalDescription: string | null;
   attachments: AttachmentSummary[];
   analysis: AssignmentAnalysis | null;
   /** Latest analysis run (real app only). */
   analysisRun?: AnalysisRun | null;
+  /** Latest planning run (real app only). */
+  planRun?: PlanRun | null;
+  /** True when the plan was built from an older analysis than the latest completed one. */
+  planStale?: boolean;
   conflicts: Conflict[];
   tasks: PlanTask[];
 }

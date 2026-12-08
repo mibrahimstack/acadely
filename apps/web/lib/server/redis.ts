@@ -4,6 +4,8 @@ import {
   queueNames,
   type AnalysisJob,
   type ClassroomSyncJob,
+  type PlanJob,
+  type ResumePlanJob,
 } from "@acadely/queue";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
@@ -14,6 +16,7 @@ const g = globalThis as unknown as {
   __acadelyRedis?: Redis;
   __acadelySyncQueue?: Queue<ClassroomSyncJob>;
   __acadelyAnalysisQueue?: Queue<AnalysisJob>;
+  __acadelyAgentQueue?: Queue<PlanJob | ResumePlanJob>;
 };
 
 export function redis(): Redis {
@@ -40,4 +43,11 @@ export function analysisQueue(): Queue<AnalysisJob> {
     connection: bullConnection(serverEnv().REDIS_URL),
   });
   return g.__acadelyAnalysisQueue;
+}
+
+export function agentQueue(): Queue<PlanJob | ResumePlanJob> {
+  g.__acadelyAgentQueue ??= new Queue<PlanJob | ResumePlanJob>(queueNames.agent, {
+    connection: bullConnection(serverEnv().REDIS_URL),
+  });
+  return g.__acadelyAgentQueue;
 }

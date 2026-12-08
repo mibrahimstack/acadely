@@ -349,3 +349,88 @@ export interface DocumentDoc {
   processingError: string | null;
   createdAt: Date;
 }
+
+// ---------------------------------------------------------------- agent (Phase 6)
+
+export type AgentExecutionStatus =
+  "queued" | "running" | "interrupted" | "succeeded" | "failed" | "cancelled";
+
+/** One graph node's outcome, as reported by the AI engine (no assignment text). */
+export interface AgentStepRecord {
+  node: string;
+  summary: string;
+  ms: number;
+}
+
+/**
+ * One planning run. Its id is also the LangGraph thread id, so the engine's checkpoints for
+ * the run can be found (and deleted with the account).
+ */
+export interface AgentExecutionDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  workflowId: "plan_assignment";
+  threadId: string;
+  assignmentId: ObjectId;
+  /** The analysis whose verified requirements the plan is built from. */
+  analysisId: ObjectId;
+  trigger: "student";
+  executionStatus: AgentExecutionStatus;
+  /** Set while queued, running or waiting for approval: one such run per assignment. */
+  active?: true;
+  /** What the run did to the plan once finished. */
+  outcome: "created" | "replaced" | "kept_existing" | null;
+  attempt: number;
+  steps: AgentStepRecord[];
+  notes: string[];
+  model: string | null;
+  promptVersion: string | null;
+  errorCategory: string | null;
+  startedAt: Date;
+  updatedAt: Date;
+  completedAt: Date | null;
+}
+
+export type AgentTaskStatus = "todo" | "in_progress" | "done" | "skipped";
+
+/** A task in the student's plan. Only the latest `planVersion` per assignment is current. */
+export interface AgentTaskDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  executionId: ObjectId;
+  analysisId: ObjectId;
+  planVersion: number;
+  order: number;
+  title: string;
+  /** Verified requirements (assignmentRequirements) this task works toward. Empty for suggestions. */
+  requirementIds: ObjectId[];
+  dependsOn: ObjectId[];
+  /** "required" traces to a verified requirement; "suggestion" is optional and labeled. */
+  taskType: "required" | "suggestion";
+  /** "coverage": added by code for a requirement the model's plan left out. */
+  origin: "model" | "coverage";
+  generatedBy: "agent";
+  status: AgentTaskStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  completedAt: Date | null;
+}
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired";
+
+/**
+ * A decision the agent may not make alone. v1 has one internal action, replacing a plan that
+ * holds the student's progress; no external action (email, submission) exists.
+ */
+export interface ApprovalRequestDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  executionId: ObjectId;
+  assignmentId: ObjectId;
+  action: "replace_plan";
+  payloadPreview: { message: string; done: number; total: number; newTasks: number };
+  status: ApprovalStatus;
+  createdAt: Date;
+  decidedAt: Date | null;
+}

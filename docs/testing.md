@@ -1,6 +1,6 @@
 # Acadely — Testing
 
-Status: Phase 5. This file grows with each phase. The analysis evaluation dataset and its method are described under *Evaluation* below.
+Status: Phase 6. This file grows with each phase. The analysis evaluation dataset and its method are described under *Evaluation* below.
 
 ## Commands
 
@@ -9,9 +9,10 @@ Status: Phase 5. This file grows with each phase. The analysis evaluation datase
 | All TypeScript | `npm run check` | Prettier check, ESLint, `tsc` / `next typegen && tsc`, Vitest in every workspace |
 | One workspace | `npm test -w @acadely/web` | Vitest for that workspace |
 | Web build | `npm run build -w @acadely/web` | Production build (also run in CI) |
-| AI engine | see README *Testing* | ruff lint + format check, mypy (strict; `sh scripts/typecheck.sh` on Windows), pytest |
+| AI engine | `sh services/ai-engine/scripts/check.sh` | ruff lint + format check, mypy (strict), pytest, all in the Linux dev container with `MONGODB_TEST_URI` set, so the kill-and-resume test runs against MongoDB |
 | Analysis evaluation | `cd services/ai-engine && .venv/Scripts/python -m evaluation.run --model <tag>` | Runs the labelled cases against a real local model (Ollama) and writes `evaluation/results/<model>.json` |
-| Mongo integration | `cd packages/database && MONGODB_INTEGRATION=1 npx vitest run` | Real MongoDB: idempotent setup, validator rejection, unique idempotency index |
+| Mongo integration | `cd packages/database && MONGODB_INTEGRATION=1 npx vitest run` | Real MongoDB: idempotent setup, validator rejection, unique idempotency index, agent storage |
+| Worker integration | `cd apps/worker && MONGODB_INTEGRATION=1 npx vitest run` | Real MongoDB with a scripted AI engine: analysis and planning processors |
 | Browser (E2E) | `npm run test:e2e -w @acadely/web` | Playwright against a production build on :3100 (builds first). Desktop Chrome, plus Pixel 7 for responsive checks. Browser time zone pinned to Asia/Karachi. One-time setup: `npx playwright install chromium` in `apps/web`. |
 
 ## Current suites
@@ -41,6 +42,15 @@ Status: Phase 5. This file grows with each phase. The analysis evaluation datase
 | ai-engine: evaluation | `tests/test_evaluation.py` | Every gold quote occurs exactly once in its source; the scorer matches by evidence location (overlap), not wording |
 | ai-client | `packages/ai-client/src/client.test.ts` | Service token sent; responses validated against the contract; HTTP status → error category and retryability; unreachable engine is retryable |
 | worker: analysis (integration) | `apps/worker/src/processors/analyze-assignment.integration.test.ts` | Real MongoDB, scripted engine: only real sources sent (description + uploads; unshared Drive files listed as unread); evidence stored with exact offsets; one active run per assignment; a newer assignment version is never overwritten; temporary failures requeue, the final one is recorded; another student's run is never touched |
+| ai-engine: plan graph | `tests/test_plan_graph.py` | Validation: required tasks must cite real requirements, uncited ones become suggestions, unknown labels ignored, duplicates dropped, dependencies only backwards, missed requirements get coverage tasks, suggestion cap; graph with an in-memory saver: no approval without progress, pause → approve/reject, retrying a paused thread returns the same prompt, a crash after `propose` resumes without a second model call, another user's thread is refused, resuming a thread that isn't paused is refused |
+| ai-engine: plan HTTP | `tests/test_plan_api.py` | Token required; the model gets the `ModelPlan` schema with `think: false`; pause → resume round trip over HTTP; wrong user → 404; invalid decision → 422; Ollama down → 503 |
+| ai-engine: kill & resume | `tests/test_plan_kill_resume.py` (+ `plan_child_process.py`) | A child process runs the graph against **MongoDB** and is SIGKILLed after the `propose` checkpoint; the parent resumes the thread with a fresh saver: no model call, same tasks and steps. Skipped without `MONGODB_TEST_URI`. |
+| ai-client: planning | `packages/ai-client/src/client.test.ts` | Plan run and resume requests and response validation; 404/409 are non-retryable categories |
+| database: agent (integration) | `packages/database/src/agent.integration.test.ts` | One active run per assignment; plan versions replace older ones; completing twice writes tasks once; outcomes created/replaced/kept_existing; approvals only decided once, by their owner; account deletion removes checkpoint threads |
+| worker: planning (integration) | `apps/worker/src/processors/plan-assignment.integration.test.ts` | Only verified requirements are sent; with progress, the existing plan's counts are sent and the run pauses → decide → resume → replaced; temporary failures requeue and the last is recorded; no verified requirement fails with a clear category; another student's run is ignored |
+| web: views | `apps/web/features/app/assignment-views.test.ts` | Plan tasks never carry an estimate; staleness against the latest analysis; run and approval views; plain-language failure reasons; plan activity entries |
+| validation: agent | `packages/validation/src/agent.test.ts` | Task status and approval decision bodies are strict |
+| E2E: plans | `apps/web/e2e/app.spec.ts` (Phase 6) | A stored plan shows tasks with the requirements they cover and no estimates; a ticked task survives reload; the approval card blocks a second run and "Keep current plan" records the decision; a different second decision is 409; planning without an analysis is disabled and answers 409; another student's task and approval are 404 |
 | E2E: analysis | `apps/web/e2e/app.spec.ts` (Phase 5) | A stored analysis shows only verified requirements, each with its quote highlighted; rejected proposals aren't shown; Analyze queues one run and a second request reuses it |
 
 ## Manual verification with Docker (2026-11-30, Docker Desktop 29.9.3 / WSL 2)

@@ -1,7 +1,10 @@
 # Acadely local development stack.
 #
-#   Infrastructure only (run web/worker/ai-engine natively with hot reload):
+#   Infrastructure only (run web/worker natively with hot reload):
 #     docker compose up -d
+#   AI engine for development (source mounted, reloads on change, on 127.0.0.1:8000):
+#     docker compose --profile dev up -d --build ai-engine-dev
+#   Python checks in that container: sh services/ai-engine/scripts/check.sh
 #   Full stack in containers:
 #     docker compose --profile app up --build
 #   Local LLM (large image; needed from Phase 5):
@@ -59,6 +62,8 @@ services:
     env_file: [.env]
     environment:
       MONGODB_URI: mongodb://mongo:27017
+      # Ollama runs on the host (it needs the host's RAM and, if present, GPU).
+      OLLAMA_URL: http://host.docker.internal:11434
     depends_on:
       mongo: { condition: service_healthy }
     expose: ["8000"]
@@ -73,6 +78,26 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+
+  ai-engine-dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/ai-engine.Dockerfile
+      target: dev
+    env_file: [.env]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      OLLAMA_URL: http://host.docker.internal:11434
+    depends_on:
+      mongo: { condition: service_healthy }
+    ports: ["127.0.0.1:8000:8000"]
+    # Source is mounted read-only; evaluation results are written back.
+    volumes:
+      - ./services/ai-engine/app:/srv/app:ro
+      - ./services/ai-engine/tests:/srv/tests:ro
+      - ./services/ai-engine/evaluation:/srv/evaluation
+      - ./services/ai-engine/pyproject.toml:/srv/pyproject.toml:ro
 
   worker:
     profiles: ["app"]

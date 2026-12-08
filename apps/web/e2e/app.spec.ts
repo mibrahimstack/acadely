@@ -194,7 +194,8 @@ test.describe("signed-in assignments (Phase 4)", () => {
     await expect(page.getByText("Of analyzed work; 2 not analyzed yet")).toBeVisible();
     await expect(page.getByText(/2 active assignments haven’t been analyzed yet/)).toBeVisible();
     await expect(page.getByText("Nothing needs review.")).toHaveCount(0);
-    await expect(page.getByText("Tasks done")).toHaveCount(0);
+    // No plans yet: the stat counts real tasks only.
+    await expect(page.getByText("0/0")).toBeVisible();
   });
 
   test("another student's assignment can't be opened", async ({ page, context, browser }) => {
@@ -287,5 +288,136 @@ test.describe("signed-in analysis (Phase 5)", () => {
     const status = await (await page.request.get(`/api/assignments/${id}/analysis`)).json();
     expect(["queued", "running"]).toContain(status.run.status);
     expect(status.analysis).toBeNull();
+  });
+});
+
+test.describe("signed-in task plans (Phase 6)", () => {
+  const csrfHeaders = async (context: import("@playwright/test").BrowserContext) => ({
+    "x-acadely-csrf": (await context.cookies()).find((c) => c.name === "acadely_csrf")?.value ?? "",
+    origin: "http://localhost:3100",
+  });
+
+  test("a stored plan shows tasks traced to requirements, and progress is saved", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        analysis: true,
+        plan: "stored",
+      }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded lab report" }).click();
+    await page.getByRole("tab", { name: /Task plan/ }).click();
+    const required = page.getByLabel(/Follow the seeded instructions step by step/);
+    await expect(page.getByText("Covers: Follow the seeded instructions")).toBeVisible();
+    await expect(page.getByText(/Optional suggestion, not from your instructor/)).toBeVisible();
+    // No time estimates: Acadely doesn't guess durations.
+    await expect(page.getByText(/estimate/i)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Plan again" })).toBeVisible();
+    await page.getByText("How this plan was made").click();
+    await expect(page.getByText(/1 required task traces to verified requirements/)).toBeVisible();
+
+    await required.check();
+    await expect(page.getByRole("tab", { name: "Task plan (1/2)" })).toBeVisible();
+    await page.reload();
+    await page.getByRole("tab", { name: /Task plan/ }).click();
+    await expect(page.getByLabel(/Follow the seeded instructions step by step/)).toBeChecked();
+  });
+
+  test("replacing a plan with progress waits for the student's approval", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        analysis: true,
+        plan: "approval",
+      }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded lab report" }).click();
+    await page.getByRole("tab", { name: /Task plan/ }).click();
+    await expect(page.getByText("Replace your current plan?")).toBeVisible();
+    // While the run waits, no second run can start.
+    await expect(page.getByRole("button", { name: "Plan again" })).toBeDisabled();
+    const id = page.url().split("/").pop();
+    const before = await (await page.request.get(`/api/assignments/${id}/plan`)).json();
+    const approvalId = before.run.approval.id;
+
+    await page.getByRole("button", { name: "Keep current plan" }).click();
+    await expect(page.getByText("Replace your current plan?")).toHaveCount(0);
+    const after = await (await page.request.get(`/api/assignments/${id}/plan`)).json();
+    expect(after.run.approval.status).toBe("rejected");
+    // The current plan and its progress are untouched until the worker resumes the run.
+    expect(after.tasks).toHaveLength(2);
+
+    // A different answer to the same request is refused.
+    const changed = await page.request.post(`/api/approvals/${approvalId}`, {
+      headers: await csrfHeaders(context),
+      data: { decision: "approved" },
+    });
+    expect(changed.status()).toBe(409);
+  });
+
+  test("a plan needs a verified analysis first", async ({ page, context }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded problem set" }).click();
+    await page.getByRole("tab", { name: /Task plan/ }).click();
+    await expect(page.getByRole("button", { name: "Create plan" })).toBeDisabled();
+    const id = page.url().split("/").pop();
+    const res = await page.request.post(`/api/assignments/${id}/plan`, {
+      headers: await csrfHeaders(context),
+    });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).error.details[0].issue).toBe("analysis_required");
+  });
+
+  test("another student's task and approval can't be changed", async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const owner = await browser.newContext();
+    seeded.push(
+      await seedStudent(owner, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        analysis: true,
+        plan: "approval",
+      }),
+    );
+    const ownerPage = await owner.newPage();
+    await ownerPage.goto("/app/assignments");
+    await ownerPage.getByRole("link", { name: "Seeded lab report" }).click();
+    await ownerPage.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    const id = ownerPage.url().split("/").pop();
+    const plan = await (await ownerPage.request.get(`/api/assignments/${id}/plan`)).json();
+    await owner.close();
+
+    seeded.push(await seedStudent(context, { connected: true }));
+    await page.goto("/app/dashboard");
+    const headers = await csrfHeaders(context);
+    const task = await page.request.patch(`/api/tasks/${plan.tasks[0].id}`, {
+      headers,
+      data: { status: "todo" },
+    });
+    expect(task.status()).toBe(404);
+    const approval = await page.request.post(`/api/approvals/${plan.run.approval.id}`, {
+      headers,
+      data: { decision: "approved" },
+    });
+    expect(approval.status()).toBe(404);
   });
 });

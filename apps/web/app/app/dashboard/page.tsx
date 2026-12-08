@@ -43,7 +43,6 @@ async function Dashboard() {
         courses={courses}
         assignments={details}
         activity={activity}
-        showTasks={false}
       />
 
       <div className="grid gap-6 lg:grid-cols-2">

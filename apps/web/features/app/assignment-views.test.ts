@@ -1,7 +1,22 @@
-import type { AssignmentAnalysisDoc, AssignmentDoc, StoredAnalysis } from "@acadely/database";
+import type {
+  AgentExecutionDoc,
+  AgentTaskDoc,
+  ApprovalRequestDoc,
+  AssignmentAnalysisDoc,
+  AssignmentDoc,
+  AuditLogDoc,
+  StoredAnalysis,
+} from "@acadely/database";
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import { analysisView, readableUploadIds } from "./assignment-views";
+import {
+  activityEntries,
+  analysisView,
+  planIsStale,
+  planRunView,
+  planTaskView,
+  readableUploadIds,
+} from "./assignment-views";
 
 const version = new ObjectId();
 const upload = new ObjectId();
@@ -75,5 +90,131 @@ describe("readableUploadIds", () => {
         { _id: failed, processingStatus: "failed" },
       ]),
     ).toEqual([upload.toHexString()]);
+  });
+});
+
+const analysisA = new ObjectId();
+const req1 = new ObjectId();
+
+function task(over: Partial<AgentTaskDoc> = {}): AgentTaskDoc {
+  return {
+    _id: new ObjectId(),
+    userId: new ObjectId(),
+    assignmentId: new ObjectId(),
+    executionId: new ObjectId(),
+    analysisId: analysisA,
+    planVersion: 1,
+    order: 0,
+    title: "Write the report",
+    requirementIds: [req1],
+    dependsOn: [],
+    taskType: "required",
+    origin: "model",
+    generatedBy: "agent",
+    status: "todo",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    completedAt: null,
+    ...over,
+  } as AgentTaskDoc;
+}
+
+describe("planTaskView", () => {
+  it("maps ids to strings and never shows a time estimate", () => {
+    const first = task();
+    const second = task({ dependsOn: [first._id], status: "done" });
+    const view = planTaskView(second);
+    expect(view).toMatchObject({
+      status: "done",
+      taskType: "required",
+      dependsOn: [first._id.toHexString()],
+      requirementIds: [req1.toHexString()],
+      estimateMinutes: null,
+    });
+  });
+});
+
+describe("planIsStale", () => {
+  const plan = (tasks: AgentTaskDoc[]) => ({ tasks, execution: null, approval: null });
+  it("is current when built from the latest analysis", () => {
+    expect(planIsStale(plan([task()]), analysisA.toHexString())).toBe(false);
+  });
+  it("is stale when a newer analysis exists", () => {
+    expect(planIsStale(plan([task()]), new ObjectId().toHexString())).toBe(true);
+  });
+  it("an empty plan is never stale", () => {
+    expect(planIsStale(plan([]), new ObjectId().toHexString())).toBe(false);
+  });
+});
+
+describe("planRunView", () => {
+  const execution = {
+    _id: new ObjectId(),
+    executionStatus: "interrupted",
+    outcome: null,
+    errorCategory: null,
+    steps: [{ node: "propose", summary: "The model proposed 3 tasks.", ms: 1200 }],
+    notes: [],
+    model: "granite4.2:3b",
+    startedAt: new Date("2026-12-09T10:00:00Z"),
+    completedAt: null,
+  } as unknown as AgentExecutionDoc;
+
+  it("is null without a run", () => {
+    expect(planRunView(null, null)).toBeNull();
+  });
+
+  it("includes the pending approval's preview", () => {
+    const approval = {
+      _id: new ObjectId(),
+      status: "pending",
+      payloadPreview: { message: "Replace?", done: 2, total: 4, newTasks: 5 },
+    } as unknown as ApprovalRequestDoc;
+    const view = planRunView(execution, approval);
+    expect(view?.status).toBe("interrupted");
+    expect(view?.approval).toMatchObject({ status: "pending", done: 2, total: 4, newTasks: 5 });
+    expect(view?.steps).toHaveLength(1);
+  });
+
+  it("explains failures in plain language, with a fallback for unknown categories", () => {
+    const failed = { ...execution, executionStatus: "failed" as const };
+    expect(
+      planRunView({ ...failed, errorCategory: "no_verified_requirements" }, null)?.problem,
+    ).toMatch(/no verified requirements/);
+    expect(planRunView({ ...failed, errorCategory: "weird" }, null)?.problem).toBe(
+      "Planning failed (weird).",
+    );
+  });
+});
+
+describe("activityEntries for planning", () => {
+  const assignmentId = new ObjectId();
+  const entry = (action: string, metadata: Record<string, unknown> = {}) =>
+    ({
+      _id: new ObjectId(),
+      userId: new ObjectId(),
+      action,
+      actor: "agent",
+      relatedEntityId: assignmentId,
+      metadata,
+      timestamp: new Date("2026-12-09T10:00:00Z"),
+    }) as unknown as AuditLogDoc;
+  const titles = new Map([[assignmentId.toHexString(), "Essay"]]);
+  const run = (e: AuditLogDoc) =>
+    activityEntries([e], titles, new Date("2026-12-09T11:00:00Z"), "UTC")[0];
+
+  it("describes created, replaced, kept and failed plans", () => {
+    expect(run(entry("plan.created", { tasks: 4 }))?.description).toBe(
+      "Created the task plan for Essay: 4 tasks from verified requirements.",
+    );
+    expect(run(entry("plan.replaced", { tasks: 1 }))?.description).toMatch(/^Replaced .*1 task /);
+    expect(run(entry("plan.kept"))?.description).toBe("Kept your current task plan for Essay.");
+    expect(run(entry("plan.failed"))?.status).toBe("failed");
+  });
+
+  it("marks an approval request as pending and links the assignment", () => {
+    const e = run(entry("plan.approval_requested"));
+    expect(e?.status).toBe("pending");
+    expect(e?.relatedAssignmentId).toBe(assignmentId.toHexString());
   });
 });

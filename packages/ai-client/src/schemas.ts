@@ -107,3 +107,58 @@ export const analysisResultSchema = z.object({
   rejected_count: z.number().int().min(0),
 });
 export type AnalysisResult = z.infer<typeof analysisResultSchema>;
+
+// ---------------------------------------------------------------- planning agent (Phase 6)
+
+type RequirementType =
+  | "deliverable"
+  | "format"
+  | "constraint"
+  | "grading_criterion"
+  | "deadline"
+  | "language"
+  | "resource"
+  | "other";
+
+export interface PlanRunRequest {
+  thread_id: string;
+  user_id: string;
+  assignment_id: string;
+  title: string;
+  requirements: { id: string; text: string; type: RequirementType }[];
+  existing_plan: { tasks: number; done: number } | null;
+}
+
+export interface PlanResumeRequest {
+  thread_id: string;
+  user_id: string;
+  decision: "approved" | "rejected";
+}
+
+export const planRunResultSchema = z.object({
+  thread_id: z.string(),
+  status: z.enum(["succeeded", "interrupted", "kept_existing"]),
+  tasks: z.array(
+    z.object({
+      title: z.string().min(1),
+      requirement_ids: z.array(z.string()),
+      depends_on: z.array(z.number().int().min(0)),
+      task_type: z.enum(["required", "suggestion"]),
+      origin: z.enum(["model", "coverage"]),
+    }),
+  ),
+  approval: z
+    .object({
+      kind: z.literal("replace_plan"),
+      message: z.string(),
+      done: z.number().int().min(0),
+      total: z.number().int().min(0),
+      new_tasks: z.number().int().min(0),
+    })
+    .nullable(),
+  steps: z.array(z.object({ node: z.string(), summary: z.string(), ms: z.number().int().min(0) })),
+  notes: z.array(z.string()),
+  model: z.string(),
+  prompt_version: z.string(),
+});
+export type PlanRunResult = z.infer<typeof planRunResultSchema>;

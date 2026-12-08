@@ -131,3 +131,63 @@ describe("AI engine client", () => {
     expect(f.calls[0]?.url).toBe("http://e/v1/parse");
   });
 });
+
+describe("planning agent client", () => {
+  const plan = {
+    thread_id: "d".repeat(24),
+    status: "interrupted",
+    tasks: [
+      {
+        title: "Write the report",
+        requirement_ids: ["r1"],
+        depends_on: [],
+        task_type: "required",
+        origin: "model",
+      },
+    ],
+    approval: { kind: "replace_plan", message: "Replace?", done: 1, total: 2, new_tasks: 1 },
+    steps: [{ node: "propose", summary: "1 task", ms: 10 }],
+    notes: [],
+    model: "granite4.2:3b",
+    prompt_version: "plan-v1",
+  };
+  const request = {
+    thread_id: "d".repeat(24),
+    user_id: "a".repeat(24),
+    assignment_id: "c".repeat(24),
+    title: "Report",
+    requirements: [{ id: "r1", text: "A report", type: "deliverable" as const }],
+    existing_plan: { tasks: 2, done: 1 },
+  };
+
+  it("runs and resumes plans against the agent endpoints", async () => {
+    const { fn, calls } = fakeFetch(() => json(200, plan));
+    const client = createAiEngineClient({ baseUrl: "http://engine", token: TOKEN, fetch: fn });
+    const run = await client.planRun(request);
+    expect(run.status).toBe("interrupted");
+    expect(run.approval?.done).toBe(1);
+    await client.planResume({
+      thread_id: request.thread_id,
+      user_id: request.user_id,
+      decision: "approved",
+    });
+    expect(calls.map((c) => c.url)).toEqual([
+      "http://engine/v1/agent/plan/run",
+      "http://engine/v1/agent/plan/resume",
+    ]);
+    expect(JSON.parse(String(calls[1]?.init.body))).toMatchObject({ decision: "approved" });
+  });
+
+  it("reports an unknown thread and a run that isn't paused as permanent errors", async () => {
+    for (const [status, code] of [
+      [404, "thread_not_found"],
+      [409, "nothing_to_resume"],
+    ] as const) {
+      const { fn } = fakeFetch(() => json(status, { detail: { code, message: "no" } }));
+      const client = createAiEngineClient({ baseUrl: "http://engine", token: TOKEN, fetch: fn });
+      const err = await client.planRun(request).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AiEngineError);
+      expect(err).toMatchObject({ category: code, retryable: false });
+    }
+  });
+});

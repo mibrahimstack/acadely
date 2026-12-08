@@ -54,8 +54,8 @@ export function DashboardView(p: Props) {
   });
   const review = p.assignments.filter(needsReview);
   const unanalyzed = active.filter((a) => a.verificationStatus === "pending").length;
-  const tasks = p.assignments.flatMap((a) => a.tasks);
-  const tasksDone = tasks.filter((t) => t.status === "done").length;
+  const tasksDone = p.assignments.reduce((n, a) => n + a.taskProgress.done, 0);
+  const tasksTotal = p.assignments.reduce((n, a) => n + a.taskProgress.total, 0);
   const upcoming = active
     .filter((a) => a.due && !isOverdue(a, nowDate, p.timezone))
     .sort(compareByDue(p.timezone))
@@ -78,7 +78,7 @@ export function DashboardView(p: Props) {
         : "Ambiguities, conflicts, failed checks",
       tone: review.length ? "text-warning" : undefined,
     },
-    { label: "Tasks done", value: `${tasksDone}/${tasks.length}`, hint: "Across all task plans" },
+    { label: "Tasks done", value: `${tasksDone}/${tasksTotal}`, hint: "Across all task plans" },
   ].filter((s) => (s.label === "Tasks done" ? (p.showTasks ?? true) : true));
   const analysisEnabled = p.analysisEnabled ?? true;
   if (!analysisEnabled) {

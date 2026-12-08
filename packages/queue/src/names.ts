@@ -5,6 +5,7 @@
 export const queueNames = {
   sync: "sync",
   analysis: "analysis",
+  agent: "agent",
   documents: "documents",
   notifications: "notifications",
   maintenance: "maintenance",

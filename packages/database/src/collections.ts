@@ -132,7 +132,11 @@ export const collections = {
     name: "agentTasks",
     userScoped: true,
     required: ["userId", "assignmentId", "title", "status", "taskType"],
-    indexes: [{ key: { userId: 1, assignmentId: 1, status: 1 }, name: "user_assignment_status" }],
+    indexes: [
+      { key: { userId: 1, assignmentId: 1, status: 1 }, name: "user_assignment_status" },
+      { key: { assignmentId: 1, planVersion: -1, order: 1 }, name: "assignment_plan_order" },
+      { key: { executionId: 1 }, name: "execution" },
+    ],
   }),
   documents: spec({
     name: "documents",
@@ -168,13 +172,25 @@ export const collections = {
     indexes: [
       { key: { userId: 1, startedAt: -1 }, name: "user_started" },
       { key: { threadId: 1 }, name: "threadId" },
+      { key: { assignmentId: 1, startedAt: -1 }, name: "assignment_started" },
+      // At most one queued/running/waiting planning run per assignment.
+      {
+        key: { assignmentId: 1 },
+        unique: true,
+        partialFilterExpression: { active: true },
+        name: "assignment_active_unique",
+      },
     ],
   }),
   approvalRequests: spec({
     name: "approvalRequests",
     userScoped: true,
     required: ["userId", "executionId", "action", "status"],
-    indexes: [{ key: { userId: 1, status: 1 }, name: "user_status" }],
+    indexes: [
+      { key: { userId: 1, status: 1 }, name: "user_status" },
+      // One decision point per run, so a retried worker step can't ask twice.
+      { key: { executionId: 1 }, unique: true, name: "execution_unique" },
+    ],
   }),
   syncRuns: spec({
     name: "syncRuns",

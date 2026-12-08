@@ -79,21 +79,15 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 }
 ```
 
-## Agent (Phase 6)
+## Planning agent (✅ Phase 6)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/agent/run` | `{ workflow: "analyze_assignment" \| "plan_assignment", assignmentId }` → `202 { executionId }` |
-| GET | `/api/agent/executions` | `?status=` → list |
-| GET | `/api/agent/executions/:id` | Steps, current node, sanitized errors |
-| POST | `/api/agent/executions/:id/resume` | `{ approvalId?, decision?: "approve" \| "reject", input? }`. Resumes an interrupted or failed run from its last checkpoint. |
-| GET | `/api/approvals` | Pending approval requests |
+| POST | `/api/assignments/:id/plan` | (CSRF, rate limit `plan`: 10/min) Queue a plan built from the latest completed analysis's verified requirements → `202 { run, created }`. Idempotent: while a run is active (queued, running or waiting for approval) that run is returned with `created: false`. `409 CONFLICT` with `details[0].issue` `analysis_required` or `no_verified_requirements`; `502` if the queue is unreachable. |
+| GET | `/api/assignments/:id/plan` | `{ tasks: PlanTask[], run: PlanRun \| null, stale }`. `run` has status, outcome, plain-language `problem`, the agent's `steps` and `notes`, and its `approval` (`{ id, status, message, done, total, newTasks }`). `stale` is true when the plan was built from an older analysis than the latest. The UI polls this while a run is active. |
+| PATCH | `/api/tasks/:id` | (CSRF) `{ status: "todo" \| "in_progress" \| "done" \| "skipped" }` → `{ task }`. Strict body (other fields `400`). `404` for unknown ids or another student's task. |
+| POST | `/api/approvals/:id` | (CSRF, rate limit `plan`) `{ decision: "approved" \| "rejected" }` → `202`. Records the decision (owner only, only while pending) and queues the resume. Repeating the same decision re-queues it (same job id); a different decision on an answered request is `409`. `404` for unknown ids or another student's request. |
 
-## Tasks (Phase 6)
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/api/tasks` | `?assignmentId&status` |
-| PATCH | `/api/tasks/:id` | `{ status?, title?, description? }`. Student edits are recorded with `actor: "student"`. |
-| POST | `/api/tasks/:id/complete` | Sets `done` and `completedAt` |
+Planned but not built: a cross-assignment task list (`GET /api/tasks`), task title and description edits, a list of executions, and cancelling a run.
 
 ## Documents (✅ P5 upload and delete; P7 course-level documents and embedding)
 Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
@@ -121,7 +115,7 @@ Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
 | PATCH | `/api/notifications/:id/read` |
 | POST | `/api/notifications/read-all` |
 
-## Activity (Phase 6)
+## Activity (Phase 6: not built yet; activity appears on the dashboard, including `plan.*` and `approval.*` entries)
 | GET | `/api/activity` | Audit log, `?actor=student\|agent\|system` |
 |---|---|---|
 
@@ -137,7 +131,9 @@ Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/v1/parse` | ✅ P5. Raw file bytes (any content type) → `{ status, kind, text, pages[{ page, char_start, char_end }], reason, truncated }`; status is processed, unsupported or failed; kind is pdf, docx, txt or unknown. `413` over 20 MB. Logs counts only. |
-| POST | `/v1/analysis/run` | ✅ P5. `{ assignment_id, source_version_id, title, structured_due, sources[{ id, label, kind, text, pages }], unread_attachments[], model? }` → `AnalysisResult` (see `app/schemas/analysis.py`). Errors: `422` model_not_configured or model_not_installed; `503` llm_unavailable (retryable); `502` llm_bad_output (after one retry). Phase 6 wraps this in a resumable LangGraph run. |
+| POST | `/v1/analysis/run` | ✅ P5. `{ assignment_id, source_version_id, title, structured_due, sources[{ id, label, kind, text, pages }], unread_attachments[], model? }` → `AnalysisResult` (see `app/schemas/analysis.py`). Errors: `422` model_not_configured or model_not_installed; `503` llm_unavailable (retryable); `502` llm_bad_output (after one retry). Still a single call: a failed analysis is retried whole by the worker (see agent-workflows.md *Not in Phase 6*). |
+| POST | `/v1/agent/plan/run` | ✅ P6. `{ thread_id, user_id, assignment_id, title, requirements[1..60]{ id, text, type }, existing_plan?: { tasks, done }, model? }` → `PlanRunResult` (`status` succeeded \| interrupted \| kept_existing, `tasks`, `approval`, `steps`, `notes`, `model`, `prompt_version`). Idempotent per thread: a new thread starts, an unfinished one continues from its checkpoint, a paused one returns its prompt again, a finished one returns its result. Errors: `404 thread_not_found` (unknown thread or another user's), `422` model not configured or installed, `503` llm_unavailable or checkpoint_store_unavailable, `502` bad model output. |
+| POST | `/v1/agent/plan/resume` | ✅ P6. `{ thread_id, user_id, decision: "approved" \| "rejected" }` → `PlanRunResult`. `404 thread_not_found`; `409 nothing_to_resume` when the thread isn't paused. |
 | GET | `/v1/models` | ✅ P5. Installed Ollama models and the configured default, or `{ available: false }`. |
 | POST | `/v1/embed/document` | Chunk and embed into the vector store |
 | POST | `/v1/assistant/answer` | Stream a RAG answer |
