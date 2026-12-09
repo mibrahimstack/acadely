@@ -4,30 +4,42 @@ import type { AuditLogDoc, CourseDoc, UserDoc } from "../types";
 import { getGoogleAccount } from "./accounts";
 import { deleteAgentThreads } from "./agent";
 
+/** Fields never exported: secrets (hashed or encrypted) and bulky raw provider payloads. */
+const EXPORT_EXCLUDED: Record<string, Record<string, 0>> = {
+  sessions: { sessionHash: 0 },
+  connectedAccounts: { encryptedAccessToken: 0, encryptedRefreshToken: 0 },
+  courses: { raw: 0 },
+  assignments: { raw: 0 },
+  coursePosts: { raw: 0 },
+  sourceVersions: { raw: 0 },
+};
+
 /**
- * Everything stored about a student, for export. Token material is excluded (the public
- * account projection), and so are internal raw provider payloads.
+ * Everything stored about a student, for export: every user-scoped collection in the
+ * catalogue (so a new collection can't be left out), without token material, session
+ * hashes or raw provider payloads.
  */
 export async function exportUserData(db: Db, userId: ObjectId) {
-  const [user, account, courses, audit] = await Promise.all([
+  const [user, account] = await Promise.all([
     db.collection<UserDoc>("users").findOne({ _id: userId }),
     getGoogleAccount(db, userId),
-    db
-      .collection<CourseDoc>("courses")
-      .find({ userId }, { projection: { raw: 0 } })
-      .toArray(),
-    db
-      .collection<AuditLogDoc>("auditLogs")
-      .find({ userId })
-      .sort({ timestamp: -1, _id: -1 })
-      .toArray(),
   ]);
+  const collections: Record<string, unknown[]> = {};
+  for (const spec of collectionSpecs.filter((s) => s.userScoped)) {
+    collections[spec.name] = await db
+      .collection(spec.name)
+      .find({ userId }, { projection: EXPORT_EXCLUDED[spec.name] ?? {} })
+      .toArray();
+  }
   return {
     exportedAt: new Date().toISOString(),
     user,
     googleConnection: account,
-    courses,
-    activity: audit,
+    courses: (collections.courses ?? []) as CourseDoc[],
+    activity: ((collections.auditLogs ?? []) as AuditLogDoc[]).sort(
+      (a, b) => b.timestamp.getTime() - a.timestamp.getTime(),
+    ),
+    collections,
   };
 }
 

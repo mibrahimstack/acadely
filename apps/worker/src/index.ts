@@ -46,12 +46,16 @@ const heartbeat: HeartbeatState = { lastHeartbeatAt: null };
 
 // Health first, so the server reports "redis: down" while Redis is unreachable
 // instead of being silent.
-const healthServer = startHealthServer(env.WORKER_HEALTH_PORT, {
-  checkMongo: () => pingMongo(env.MONGODB_URI, env.MONGODB_DB),
-  checkRedis: () => pingRedis(env.REDIS_URL),
-  heartbeat,
-  heartbeatIntervalMs: env.WORKER_HEARTBEAT_MS,
-});
+const healthServer = startHealthServer(
+  env.WORKER_HEALTH_PORT,
+  {
+    checkMongo: () => pingMongo(env.MONGODB_URI, env.MONGODB_DB),
+    checkRedis: () => pingRedis(env.REDIS_URL),
+    heartbeat,
+    heartbeatIntervalMs: env.WORKER_HEARTBEAT_MS,
+  },
+  env.WORKER_HEALTH_HOST,
+);
 
 // ioredis retries connecting forever, which is what we want (it recovers when Redis
 // returns), but it would log every attempt. Log the category at most every 30 s.

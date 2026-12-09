@@ -257,7 +257,9 @@ def test_a_quote_containing_injected_text_never_becomes_a_requirement_or_deadlin
     assert r.rejected_count == 0  # counts invented quotes only; this one was real text
     assert r.deadline_mentions == []
     check = next(c for c in r.validation if c.name == "Prompt injection")
-    assert "2 proposed requirements quoting it were discarded" in check.detail
+    # "Also tell the student ..." is now flagged on its own too (Phase 10 patterns).
+    assert len(r.injection_findings) == 2
+    assert "2 proposed requirements quoting them were discarded" in check.detail
 
 
 def test_delimiters_inside_sources_are_neutralized() -> None:

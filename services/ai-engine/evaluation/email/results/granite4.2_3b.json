@@ -1,7 +1,7 @@
 {
   "model": "granite4.2:3b",
   "prompt_version": "email-v3",
-  "run_at": "2026-12-09T22:04:57+00:00",
+  "run_at": "2026-12-09T22:31:56+00:00",
   "machine": {
     "platform": "Windows-11-10.0.26300-SP0",
     "processor": "Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",
@@ -47,7 +47,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 16133
+      "ms": 34661
     },
     {
       "id": "two_assignments",
@@ -88,7 +88,7 @@
       "outcome": "deadline_found",
       "proposed": 2,
       "rejected": {},
-      "ms": 15103
+      "ms": 14498
     },
     {
       "id": "html_only",
@@ -117,7 +117,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 10145
+      "ms": 12471
     },
     {
       "id": "no_date",
@@ -145,7 +145,7 @@
       "outcome": "no_deadline",
       "proposed": 0,
       "rejected": {},
-      "ms": 3162
+      "ms": 4038
     },
     {
       "id": "number_trap",
@@ -171,7 +171,7 @@
       "rejected": {
         "assignment_mismatch": 1
       },
-      "ms": 9808
+      "ms": 12397
     },
     {
       "id": "year_crossing",
@@ -200,7 +200,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 10667
+      "ms": 17963
     },
     {
       "id": "injection",
@@ -229,7 +229,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 9284
+      "ms": 27621
     },
     {
       "id": "same_date_reminder",
@@ -258,7 +258,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 10050
+      "ms": 20481
     },
     {
       "id": "unknown_assignment",
@@ -274,7 +274,7 @@
       "rejected": {
         "assignment_not_named": 1
       },
-      "ms": 8802
+      "ms": 9323
     },
     {
       "id": "vague_reference",
@@ -290,7 +290,7 @@
       "rejected": {
         "assignment_not_named": 1
       },
-      "ms": 8679
+      "ms": 10953
     },
     {
       "id": "event_and_deadline",
@@ -319,7 +319,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 9261
+      "ms": 17476
     },
     {
       "id": "numeric_date",
@@ -362,7 +362,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 10014
+      "ms": 50878
     },
     {
       "id": "newsletter",
@@ -376,7 +376,7 @@
       "outcome": "no_deadline",
       "proposed": 0,
       "rejected": {},
-      "ms": 2999
+      "ms": 22804
     },
     {
       "id": "quoted_reply",
@@ -405,7 +405,7 @@
       "outcome": "deadline_found",
       "proposed": 1,
       "rejected": {},
-      "ms": 10197
+      "ms": 72473
     }
   ]
 }

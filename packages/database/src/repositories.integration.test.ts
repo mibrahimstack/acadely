@@ -8,6 +8,7 @@ import {
   markAccountRevoked,
   upsertGoogleAccount,
 } from "./repositories/accounts";
+import { collectionSpecs } from "./collections";
 import { deleteUserData, exportUserData } from "./repositories/account-data";
 import { listAudit, recordAudit } from "./repositories/activity";
 import {
@@ -275,6 +276,11 @@ describe.skipIf(!enabled)("repositories (real MongoDB)", () => {
     const exported = await exportUserData(db, user._id);
     expect(JSON.stringify(exported)).not.toMatch(/encrypted(Access|Refresh)Token|"ct"/);
     expect(exported.courses).toHaveLength(1);
+    // Every user-scoped collection is present, without session hashes or raw payloads.
+    for (const spec of collectionSpecs.filter((c) => c.userScoped))
+      expect(exported.collections).toHaveProperty(spec.name);
+    expect(exported.collections.sessions).toHaveLength(1);
+    expect(JSON.stringify(exported)).not.toMatch(/sessionHash|"raw"/);
 
     const deleted = await deleteUserData(db, user._id);
     expect(deleted).toMatchObject({

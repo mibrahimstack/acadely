@@ -17,7 +17,11 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /responsive\.spec\.ts/ },
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"] },
+      testMatch: /(responsive|live-quality)\.spec\.ts/,
+    },
   ],
   // Tests run against a production build, not the dev server.
   webServer: {

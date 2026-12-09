@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.rag.embeddings import Embedder
 from app.rag.store import Hit, QdrantStore, StoredChunk, collection_name
+from app.services import injection
 from app.services.llm import LlmClient
 from app.services.quotes import find_quote
 
@@ -120,6 +121,17 @@ def render_prompt(question: str, hits: list[Hit], today: str | None = None) -> s
     )
 
 
+def _touches_flagged(text: str, start: int, end: int) -> bool:
+    """Does [start, end) overlap a sentence aimed at AI systems (or the rest of its line)?
+    Such text can't back an answer, as in analysis and email (docs/security.md §6)."""
+    for f in injection.scan(text):
+        nl = text.find("\n", f.end)
+        line_end = len(text) if nl < 0 else nl
+        if start < line_end and f.start < end:
+            return True
+    return False
+
+
 def verify(model_answer: ModelAnswer, hits: list[Hit]) -> tuple[list[Segment], int]:
     """Keeps segments with at least one quote that really occurs in the cited passage."""
     segments: list[Segment] = []
@@ -134,7 +146,7 @@ def verify(model_answer: ModelAnswer, hits: list[Hit]) -> tuple[list[Segment], i
                 continue
             hit = hits[c.passage - 1]
             m = find_quote(hit.chunk.text, c.quote)
-            if m is None:
+            if m is None or _touches_flagged(hit.chunk.text, m.start, m.end):
                 rejected += 1
                 continue
             cites.append(

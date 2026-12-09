@@ -31,7 +31,7 @@ export async function buildHealthReport(deps: HealthDeps): Promise<HealthReport>
 }
 
 /** Minimal internal HTTP server: GET /health only (for Docker healthchecks). */
-export function startHealthServer(port: number, deps: HealthDeps): Server {
+export function startHealthServer(port: number, deps: HealthDeps, host = "127.0.0.1"): Server {
   const server = createServer((req, res) => {
     if (req.method !== "GET" || req.url !== "/health") {
       res.writeHead(404).end();
@@ -44,6 +44,6 @@ export function startHealthServer(port: number, deps: HealthDeps): Server {
       })
       .catch(() => res.writeHead(500).end());
   });
-  server.listen(port);
+  server.listen(port, host);
   return server;
 }

@@ -298,3 +298,22 @@
 - **Email evaluation** (granite4.2:3b, CPU): v1 7/16 exact, recall 0.09; v2 12/16, 0.64; v3 15/16, precision 1.0, recall 0.909; no claims on any negative, none from the injected line. The same cases guided the prompt changes, so v3 is optimistic.
 - **Not verified with a real mailbox:** the Gmail API isn't enabled in the Cloud project yet (docs/google-integration.md §4 step 2a). Docker Desktop had stopped during the pause; it was restarted to run the integration tests.
 
+## 2026-12-10: Phase 10, security and QA
+**Done**
+- Security sweep E2E that discovers every API route from the file system and checks sign-in, CSRF, origin, unknown ids, token leaks and headers (`apps/web/e2e/security.spec.ts`).
+- Content-Security-Policy and Cross-Origin-Opener-Policy on every response; HSTS for https production.
+- Injection: four new detection patterns; an attack suite through analysis, email and the assistant; the assistant now drops citations of flagged text.
+- Data export covers every user-scoped collection.
+- Accessibility and overflow checks for all signed-in pages (light, dark, phone).
+- Worker health server bound to loopback by default; npm advisory fixed; Python dependencies checked against OSV.
+- Report: [test-report.md](test-report.md).
+
+**Decisions**
+- **Discover routes, don't list them.** A hand-written list of routes in the sweep would miss the next one added; reading `app/api/**/route.ts` makes a forgotten guard fail the suite.
+- **CSP keeps `'unsafe-inline'` for scripts.** A nonce makes every page dynamic (no caching of static shells); the remaining directives still block plugins, framing, foreign forms and base-tag tricks. Accepted as low and documented.
+- **New injection patterns were checked for false alarms** on ordinary course text about AI policy ("Do not use ChatGPT…", "AI use policy: …"), replies and rules; a pattern that flags a teacher's AI policy would train students to ignore the warning.
+- **Python advisories via OSV**, querying package names and versions from `uv.lock`, instead of installing an audit tool.
+
+**Verified**
+- See [test-report.md](test-report.md): all suites pass; 0 npm and 0 Python advisories; no open critical or high findings.
+- **Found while testing:** E2E timing tests fail when the CPU is saturated by the local model (3 failures in a run during an evaluation, 0 on an idle rerun). Recorded as P10-8, not hidden by longer timeouts.

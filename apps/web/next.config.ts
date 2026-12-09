@@ -7,11 +7,40 @@ import type { NextConfig } from "next";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
+const dev = process.env.NODE_ENV !== "production";
+const https = (process.env.APP_URL ?? "").startsWith("https://");
+
+/**
+ * Content-Security-Policy. Scripts are limited to this origin; 'unsafe-inline' is still
+ * needed for the inline scripts Next.js and the theme script emit (a nonce would make every
+ * page dynamic). Dev adds what hot reload needs. Profile pictures come from Google.
+ * See docs/security.md §9.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://*.googleusercontent.com",
+  "font-src 'self' data:",
+  `connect-src 'self'${dev ? " ws: wss:" : ""}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(https ? ["upgrade-insecure-requests"] : []),
+].join("; ");
+
 const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // Only over HTTPS: browsers ignore it on http, and it must never pin localhost.
+  ...(https && !dev
+    ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]
+    : []),
 ];
 
 const nextConfig: NextConfig = {

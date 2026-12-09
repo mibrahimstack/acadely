@@ -14,6 +14,11 @@ export async function DELETE(request: Request) {
   const db = await appDb();
   const userId = guard.current.user._id;
   const deleted = await deleteGmailData(db, userId);
-  await recordAudit(db, { userId, action: "gmail.data_deleted", actor: "student", metadata: deleted });
+  await recordAudit(db, {
+    userId,
+    action: "gmail.data_deleted",
+    actor: "student",
+    metadata: deleted,
+  });
   return Response.json({ deleted });
 }

@@ -3,6 +3,8 @@ import { z } from "zod";
 
 const workerEnvSchema = serverEnvSchema.extend({
   WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(4100),
+  /** Loopback by default; set 0.0.0.0 only where a platform probe needs it (docs/deployment.md). */
+  WORKER_HEALTH_HOST: z.string().min(1).default("127.0.0.1"),
   /** How often the maintenance heartbeat job runs; proves the scheduler → queue → worker path works. */
   WORKER_HEARTBEAT_MS: z.coerce.number().int().min(5_000).default(60_000),
   /** Background Classroom sync interval per student. Minimum 5 minutes to respect Google quotas. */
