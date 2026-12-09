@@ -55,8 +55,12 @@ def _must(**fields: str | None) -> list[dict[str, Any]]:
 
 
 class QdrantStore:
-    def __init__(self, base_url: str, *, timeout_s: float = 30.0) -> None:
+    def __init__(
+        self, base_url: str, *, api_key: str | None = None, timeout_s: float = 30.0
+    ) -> None:
         self._base = base_url.rstrip("/")
+        # Qdrant's "api-key" header; required in production (docs/deployment.md).
+        self._headers = {"api-key": api_key} if api_key else {}
         self._timeout = timeout_s
         self._ready: set[str] = set()
 
@@ -69,7 +73,13 @@ class QdrantStore:
         missing_ok: bool = False,
     ) -> Any:
         try:
-            res = httpx.request(method, f"{self._base}{path}", json=body, timeout=self._timeout)
+            res = httpx.request(
+                method,
+                f"{self._base}{path}",
+                json=body,
+                headers=self._headers,
+                timeout=self._timeout,
+            )
         except httpx.TransportError as exc:
             raise VectorStoreUnavailable(f"Qdrant isn't reachable at {self._base}") from exc
         if res.status_code == 404 and missing_ok:

@@ -1,0 +1,206 @@
+# Acadely production stack (docs/deployment.md).
+#
+#   cd infrastructure/deploy
+#   cp production.env.example .env        # then fill in every value
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Only Caddy publishes ports (80/443, or HTTP_PORT/HTTPS_PORT). Every data store has
+# authentication and is reachable only on the internal network. Compose reads .env in this
+# folder for the ${...} values below; the services receive only what they need.
+
+name: acadely-prod
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  caddy:
+    <<: *restart
+    image: caddy:2.11.9-alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      ACADELY_DOMAIN: ${ACADELY_DOMAIN:?set ACADELY_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web: { condition: service_healthy }
+
+  web:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        # Baked into the security headers at build time (HSTS and upgrade-insecure-requests).
+        APP_URL: ${APP_URL:?set APP_URL}
+    environment: &app-env
+      NODE_ENV: production
+      APP_URL: ${APP_URL}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MONGODB_URI: mongodb://${MONGO_USER:?set MONGO_USER}:${MONGO_PASSWORD:?set MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      MONGODB_DB: ${MONGODB_DB:-acadely}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+      AI_ENGINE_URL: http://ai-engine:8000
+      AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN:?set AI_ENGINE_TOKEN}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      TOKEN_ENCRYPTION_KEYS: ${TOKEN_ENCRYPTION_KEYS:?set TOKEN_ENCRYPTION_KEYS}
+    expose: ["3000"]
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # Liveness of the web server itself (any HTTP answer). /api/health's body reports the
+      # data stores; docs/deployment.md uses it to verify the whole stack.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(()=>process.exit(0)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  worker:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    environment:
+      <<: *app-env
+      SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-30}
+      NOTIFICATION_SCAN_MINUTES: ${NOTIFICATION_SCAN_MINUTES:-5}
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ai-engine: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+
+  ai-engine:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/ai-engine.Dockerfile
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN}
+      MONGODB_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      MONGODB_DB: ${MONGODB_DB:-acadely}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      AI_MODEL: ${AI_MODEL:-}
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      AI_TIMEOUT_S: ${AI_TIMEOUT_S:-600}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY}
+    expose: ["8000"]
+    depends_on:
+      mongo: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/v1/health').status==200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  ollama:
+    <<: *restart
+    image: ollama/ollama:0.40.19
+    expose: ["11434"]
+    volumes: [ollama-data:/root/.ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  mongo:
+    <<: *restart
+    image: mongo:8.0.38-noble
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    <<: *restart
+    image: redis:8.12.0-trixie
+    # noeviction: BullMQ must never lose queue keys. AOF keeps queued jobs across restarts.
+    command:
+      [
+        "redis-server",
+        "--maxmemory-policy",
+        "noeviction",
+        "--appendonly",
+        "yes",
+        "--requirepass",
+        "${REDIS_PASSWORD}",
+      ]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  qdrant:
+    <<: *restart
+    image: qdrant/qdrant:v1.20.2-unprivileged
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
+    volumes:
+      - qdrant-data:/qdrant/storage
+      - qdrant-snapshots:/qdrant/snapshots
+    healthcheck:
+      # /healthz needs no key; the image has no curl, so bash's /dev/tcp is used.
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q 'healthz check passed' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  caddy-data:
+  caddy-config:
+  mongo-data:
+  redis-data:
+  qdrant-data:
+  qdrant-snapshots:
+  ollama-data:

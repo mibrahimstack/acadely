@@ -169,7 +169,7 @@ async def index_source(
     body: IndexSourceBody, settings: Annotated[Settings, Depends(get_settings)]
 ) -> IndexSourceResult:
     model = _embed_model(settings)
-    store = QdrantStore(settings.qdrant_url)
+    store = store_for(settings)
     embedder = OllamaEmbedder(settings.ollama_url, model)
     try:
         chunks = await run_in_threadpool(_index, body, store, embedder)
@@ -183,7 +183,7 @@ async def index_source(
 async def delete_passages(
     body: DeleteBody, settings: Annotated[Settings, Depends(get_settings)]
 ) -> dict[str, int]:
-    store = QdrantStore(settings.qdrant_url)
+    store = store_for(settings)
     try:
         names = [n for n in await run_in_threadpool(store.collections) if n.startswith("chunks_")]
         for name in names:
@@ -248,7 +248,7 @@ async def assistant_answer(
                 body.question,
                 user_id=body.user_id,
                 course_id=body.course_id,
-                store=QdrantStore(settings.qdrant_url),
+                store=store_for(settings),
                 embedder=OllamaEmbedder(settings.ollama_url, embed_model),
                 llm=llm,
                 k=body.k,
@@ -272,3 +272,8 @@ async def assistant_answer(
 def index_info(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, str | None]:
     """The configured embedding model. The worker re-indexes sources built with another one."""
     return {"embedding_model": settings.embed_model or None}
+
+
+def store_for(settings: Settings) -> QdrantStore:
+    key = settings.qdrant_api_key.get_secret_value() if settings.qdrant_api_key else None
+    return QdrantStore(settings.qdrant_url, api_key=key)

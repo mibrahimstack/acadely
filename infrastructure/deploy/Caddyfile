@@ -1,0 +1,11 @@
+# Acadely reverse proxy. Caddy obtains and renews the TLS certificate automatically
+# (Let's Encrypt for a public domain; its own local CA for "localhost").
+# Client-sent X-Forwarded-For is not trusted by default, so the app sees the real client IP.
+{$ACADELY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+	log {
+		output stdout
+		format json
+	}
+}

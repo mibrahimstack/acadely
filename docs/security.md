@@ -10,7 +10,7 @@ Status: **Phase 0 design**. Controls marked *(Pn)* are implemented in phase *n* 
 | Student academic data | Cross-user access (IDOR), over-collection | `userId`-scoped repository layer, 404-on-not-owned, minimal scopes, deletion controls |
 | Session | Theft, fixation, CSRF | HttpOnly/Secure/SameSite cookies, rotation on login, hashed at rest, Origin + CSRF token |
 | AI agent | Prompt injection via assignments, files and emails | Untrusted-data delimiting, tool allowlist, read/write separation, deterministic authorization, no external-write tools in v1 |
-| Infrastructure | Exposed internal services | AI engine, Mongo, Redis and Qdrant only on a private network, with a service token on the AI engine |
+| Infrastructure | Exposed internal services | AI engine, Mongo, Redis and Qdrant only on a private network, with a service token on the AI engine; in production every store also requires credentials (✅ P11, [deployment.md](deployment.md)) |
 
 ## 2. Authentication & sessions *(✅ P3)*
 - Google OIDC sign-in with `state` (single use, hashed, TTL 10 min, **bound to the starting browser** by an HttpOnly cookie, which blocks login CSRF), PKCE S256 and `nonce`. ID token checks: signature, `iss`, `aud`, `exp` (library), `nonce`, `email_verified` (Acadely).

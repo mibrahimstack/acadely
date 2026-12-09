@@ -20,6 +20,10 @@ COPY apps/web ./apps/web
 # The package scripts run through this wrapper (it loads a root .env when one exists).
 COPY infrastructure/scripts ./infrastructure/scripts
 ENV NEXT_OUTPUT=standalone
+# The public URL decides the HTTPS-only headers (HSTS, upgrade-insecure-requests), which
+# Next.js computes at build time. Pass it as a build argument (docker-compose.prod.yml).
+ARG APP_URL=http://localhost:3000
+ENV APP_URL=$APP_URL
 RUN npm run build -w @acadely/web
 
 FROM node:26.13.1-trixie-slim AS runtime

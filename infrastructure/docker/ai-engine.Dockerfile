@@ -33,6 +33,8 @@ COPY services/ai-engine/app ./app
 
 RUN useradd --system --uid 10001 acadely
 USER acadely
+# "python" in `docker compose exec` (backups, debugging) is the app's interpreter.
+ENV PATH="/srv/.venv/bin:$PATH"
 
 EXPOSE 8000
 CMD [".venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

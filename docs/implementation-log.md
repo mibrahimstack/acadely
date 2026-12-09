@@ -317,3 +317,20 @@
 **Verified**
 - See [test-report.md](test-report.md): all suites pass; 0 npm and 0 Python advisories; no open critical or high findings.
 - **Found while testing:** E2E timing tests fail when the CPU is saturated by the local model (3 failures in a run during an evaluation, 0 on an idle rerun). Recorded as P10-8, not hidden by longer timeouts.
+
+## 2026-12-10: Phase 11, deployment
+**Done**
+- `infrastructure/deploy`: production Compose file, Caddyfile, `production.env.example`. Only Caddy publishes ports; MongoDB (root user), Redis (`requirepass`) and Qdrant (API key) require credentials; every service has a health check.
+- AI engine: optional `QDRANT_API_KEY`, sent as Qdrant's `api-key` header (tested).
+- Web image: `APP_URL` is a build argument, because Next.js computes the HTTPS-only headers at build time.
+- `infrastructure/scripts/backup.sh`, `restore.sh` and `qdrant-snapshots.py`: MongoDB archive plus Qdrant snapshots, checked after writing; restore stops writers and always restarts them.
+- Docs: [deployment.md](deployment.md), [privacy-policy-template.md](privacy-policy-template.md).
+
+**Decisions**
+- **One server with Compose and Caddy.** The app needs a local model next to its data; a managed platform would split that and send course content elsewhere. Caddy gives HTTPS with no certificate handling.
+- **Redis is not backed up.** It holds queue state only; the worker re-creates its schedules at start.
+- **Credentials stay inside the containers** in the backup scripts (`sh -c` with the container's own environment), so they never appear in the host's process list or shell history.
+- **The privacy template was checked against the code**, which corrected two first-draft statements: the student's own grade is stored with the submission state, and every processed email leaves a small record (id, sender, date, outcome) so it isn't read twice.
+
+**Verified**
+- Deployed from the guide into a fresh Compose project ([deployment.md § Verification](deployment.md#verification)). The run found three problems, all fixed: the engine image's venv not on `PATH`, a failed restore leaving web and worker stopped, and a Windows path in the archive check.

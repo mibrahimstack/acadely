@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Retrieval (Phase 7): vectors in Qdrant, embeddings from Ollama. The embedding model is
     # chosen by the retrieval evaluation (docs/testing.md), like AI_MODEL.
     qdrant_url: str = Field(default="http://localhost:6333", alias="QDRANT_URL")
+    # Production Qdrant runs with an API key; local development has none.
+    qdrant_api_key: SecretStr | None = Field(default=None, alias="QDRANT_API_KEY")
     embed_model: str | None = Field(default=None, alias="EMBED_MODEL")
     # Seconds one analysis may take. Small models on a laptop CPU need a few minutes.
     ai_timeout_s: float = Field(default=600.0, alias="AI_TIMEOUT_S", gt=0)
