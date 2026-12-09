@@ -1,3 +1,4 @@
+import { countUnreadNotifications, listNotifications } from "@acadely/database";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -7,8 +8,11 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConnectionBanner } from "@/features/app/connection-banner";
 import { getLiveContext } from "@/features/app/live-context";
+import { LiveNotificationsMenu } from "@/features/app/live-notifications";
 import { UserMenu } from "@/features/app/user-menu";
 import { AppSidebar } from "@/features/workspace/app-sidebar";
+import { appDb } from "@/lib/server/db";
+import { notificationView } from "@/lib/server/views";
 
 export const metadata: Metadata = {
   title: { default: "Workspace", template: "%s · Acadely" },
@@ -21,6 +25,23 @@ async function Banner() {
   return <ConnectionBanner connection={connection} />;
 }
 
+async function Notifications() {
+  const { user, now } = await getLiveContext();
+  const db = await appDb();
+  const [items, unread] = await Promise.all([
+    listNotifications(db, user._id),
+    countUnreadNotifications(db, user._id),
+  ]);
+  return (
+    <LiveNotificationsMenu
+      initial={items.map(notificationView)}
+      initialUnread={unread}
+      now={now}
+      browserNotifications={user.preferences.notifications.browser}
+    />
+  );
+}
+
 async function Account() {
   const { user } = await getLiveContext();
   return <UserMenu name={user.name} email={user.email} image={user.profileImage} />;
@@ -29,7 +50,7 @@ async function Account() {
 export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
     <SidebarProvider>
-      <TimezoneCookie />
+      <TimezoneCookie report />
       <AppSidebar space="app" />
       <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
         <Suspense fallback={null}>
@@ -40,6 +61,9 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           <Separator orientation="vertical" className="mx-1 h-4!" />
           <span className="text-sm font-medium">Workspace</span>
           <div className="ml-auto flex items-center gap-1">
+            <Suspense fallback={<Skeleton className="size-8 rounded-md" />}>
+              <Notifications />
+            </Suspense>
             <ThemeToggle />
             <Suspense fallback={<Skeleton className="size-7 rounded-full" />}>
               <Account />

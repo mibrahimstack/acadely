@@ -1,7 +1,14 @@
 "use client";
 
 import type { NotificationItem } from "@acadely/shared-types";
-import { AlertTriangle, Bell, CalendarClock, FilePlus2, GitCompareArrows } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  CalendarClock,
+  CalendarRange,
+  FilePlus2,
+  GitCompareArrows,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,9 +22,11 @@ const icons: Record<NotificationItem["type"], typeof Bell> = {
   deadline_changed: CalendarClock,
   review_required: GitCompareArrows,
   integration_failed: AlertTriangle,
+  daily_summary: CalendarRange,
 };
 
-export function NotificationsMenu({
+/** Demo: read state lives in this browser tab only. */
+export function DemoNotificationsMenu({
   initial,
   basePath,
   now,
@@ -27,10 +36,36 @@ export function NotificationsMenu({
   now: string;
 }) {
   const [items, setItems] = useState(initial);
-  const unread = items.filter((n) => !n.read).length;
-  const markAllRead = () => setItems((xs) => xs.map((n) => ({ ...n, read: true })));
-  const markRead = (id: string) =>
-    setItems((xs) => xs.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  return (
+    <NotificationsMenu
+      items={items}
+      basePath={basePath}
+      now={now}
+      onMarkAllRead={() => setItems((xs) => xs.map((n) => ({ ...n, read: true })))}
+      onMarkRead={(id) => setItems((xs) => xs.map((n) => (n.id === id ? { ...n, read: true } : n)))}
+    />
+  );
+}
+
+export function NotificationsMenu({
+  items,
+  basePath,
+  now,
+  onMarkRead,
+  onMarkAllRead,
+  unreadCount,
+}: {
+  items: NotificationItem[];
+  basePath: string;
+  now: string;
+  onMarkRead: (id: string) => void;
+  onMarkAllRead: () => void;
+  /** Total unread, when more exist than are listed. Defaults to the listed unread items. */
+  unreadCount?: number;
+}) {
+  const unread = unreadCount ?? items.filter((n) => !n.read).length;
+  const markAllRead = onMarkAllRead;
+  const markRead = onMarkRead;
 
   return (
     <Popover>
@@ -44,7 +79,7 @@ export function NotificationsMenu({
           <Bell className="size-4" />
           {unread > 0 ? (
             <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-[10px] font-semibold">
-              {unread}
+              {unread > 9 ? "9+" : unread}
             </span>
           ) : null}
         </Button>

@@ -11,6 +11,8 @@ export const maintenanceJobNames = {
   heartbeat: "heartbeat",
   /** Periodically enqueues a Classroom sync for every active account. */
   scheduleSyncs: "schedule-syncs",
+  /** Periodically enqueues a notification scan for every student (Phase 8). */
+  scheduleNotificationScans: "schedule-notification-scans",
 } as const;
 
 export type SyncTrigger = "signin" | "student" | "schedule";
@@ -136,4 +138,33 @@ export const indexJobOptions = {
   backoff: { type: "exponential", delay: 15_000 },
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
   removeOnFail: false,
+} as const;
+
+// ---------------------------------------------------------------- notifications (Phase 8)
+
+export const notificationJobNames = {
+  /** Creates any due reminders, deadline-change alerts and the daily summary for one student. */
+  scan: "scan-notifications",
+} as const;
+
+export interface NotificationScanJob {
+  userId: string; // ObjectId hex
+}
+
+/** Scans requested within this window (scheduler, after a sync) share one job. */
+export const NOTIFICATION_SCAN_DEDUPE_MS = 30_000;
+
+export function notificationScanJobId(userId: string, now = Date.now()): string {
+  return `notify-${userId}-${Math.floor(now / NOTIFICATION_SCAN_DEDUPE_MS)}`;
+}
+
+/**
+ * A scan is idempotent (every notification has a unique key), so retries and overlapping
+ * scans can't create duplicates.
+ */
+export const notificationScanJobOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 10_000 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 60 * 60 },
 } as const;

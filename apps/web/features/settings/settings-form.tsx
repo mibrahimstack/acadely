@@ -169,7 +169,8 @@ export function SettingsForm({
           <CardHeader>
             <CardTitle>Notifications</CardTitle>
             <CardDescription>
-              In-app notifications are always on. Reminders are scheduled from Phase 8.
+              In-app notifications are always on. Reminders, deadline changes and the daily summary
+              are checked every few minutes, even when Acadely isn’t open.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -186,7 +187,7 @@ export function SettingsForm({
                           ? "Your browser blocked notifications for this site. Allow them in the browser's site settings."
                           : browserPermission === "unsupported"
                             ? "This browser doesn't support notifications."
-                            : "Asks your browser for permission when you turn this on."}
+                            : "Also shows new notifications as system pop-ups while an Acadely tab is open. Asks your browser for permission when you turn this on."}
                       </FieldDescription>
                     </FieldContent>
                     <Switch
@@ -206,10 +207,11 @@ export function SettingsForm({
                   <Field orientation="horizontal" data-disabled>
                     <FieldContent>
                       <FieldLabel htmlFor="notif-email">
-                        Email notifications <Badge variant="secondary">Phase 8</Badge>
+                        Email notifications <Badge variant="secondary">Not built</Badge>
                       </FieldLabel>
                       <FieldDescription>
-                        Not available yet. Email delivery is built with deadline monitoring.
+                        Not available. Sending email needs a mail service, which Acadely doesn’t
+                        have yet.
                       </FieldDescription>
                     </FieldContent>
                     <Switch id="notif-email" checked={field.value} disabled />
@@ -248,7 +250,8 @@ export function SettingsForm({
                     <FieldContent>
                       <FieldLabel htmlFor="daily">Daily summary</FieldLabel>
                       <FieldDescription>
-                        A morning overview of what’s due, shown in the app.
+                        From 7:00 in your time zone, a count of what’s due today, tomorrow and this
+                        week. Skipped on days with nothing due.
                       </FieldDescription>
                     </FieldContent>
                     <Switch id="daily" checked={field.value} onCheckedChange={field.onChange} />

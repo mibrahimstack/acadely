@@ -6,6 +6,9 @@ import {
   indexJobNames,
   indexJobOptions,
   maintenanceJobNames,
+  notificationJobNames,
+  notificationScanJobId,
+  notificationScanJobOptions,
   pingRedis,
   queueNames,
   syncJobId,
@@ -13,6 +16,7 @@ import {
   syncJobOptions,
   type ClassroomSyncJob,
   type IndexJob,
+  type NotificationScanJob,
 } from "@acadely/queue";
 import { Queue, Worker } from "bullmq";
 import { loadWorkerEnv } from "./config";
@@ -23,11 +27,13 @@ import {
   HEARTBEAT_JOB,
   type HeartbeatState,
 } from "./processors/maintenance";
+import { listScanUserIds } from "./processors/scan-notifications";
 import { scheduleSyncs } from "./processors/schedule-syncs";
 import { throttle } from "./throttle";
 import { startAgentWorker } from "./workers/agent-worker";
 import { startAnalysisWorker } from "./workers/analysis-worker";
 import { startIndexWorker } from "./workers/index-worker";
+import { startNotificationWorker } from "./workers/notification-worker";
 import { startSyncWorker } from "./workers/sync-worker";
 
 const env = loadWorkerEnv();
@@ -77,7 +83,21 @@ const enqueueIndex = async (userId: string) => {
   );
 };
 
-const syncWorker = startSyncWorker(env, log, enqueueIndex);
+// Notification scans: on a schedule for everyone, and right after a student's sync.
+const notificationsQueue = new Queue<NotificationScanJob>(queueNames.notifications, { connection });
+notificationsQueue.on("error", (err) => logConnectionError("notifications-queue", err));
+const enqueueScan = async (userId: string) => {
+  await notificationsQueue.add(
+    notificationJobNames.scan,
+    { userId },
+    { ...notificationScanJobOptions, jobId: notificationScanJobId(userId) },
+  );
+};
+
+const syncWorker = startSyncWorker(env, log, async (userId) => {
+  await enqueueIndex(userId);
+  await enqueueScan(userId);
+});
 syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
 
 const analysisWorker = startAnalysisWorker(env, log);
@@ -89,9 +109,18 @@ agentWorker.on("error", (err) => logConnectionError("agent-worker", err));
 const indexWorker = startIndexWorker(env, log);
 indexWorker.on("error", (err) => logConnectionError("index-worker", err));
 
+const notificationWorker = startNotificationWorker(env, log);
+notificationWorker.on("error", (err) => logConnectionError("notification-worker", err));
+
 const maintenanceWorker = new Worker(
   queueNames.maintenance,
   createMaintenanceProcessor(heartbeat, {
+    scheduleNotificationScans: async () => {
+      const ids = await listScanUserIds(await getDb(env.MONGODB_URI, env.MONGODB_DB));
+      let failed = 0;
+      for (const id of ids) await enqueueScan(id.toHexString()).catch(() => (failed += 1));
+      return { students: ids.length, failed };
+    },
     ...(syncWorker
       ? {
           scheduleSyncs: async () => {
@@ -143,6 +172,16 @@ await maintenanceQueue.upsertJobScheduler(
 );
 log.info({ everyMs: env.WORKER_HEARTBEAT_MS }, "heartbeat scheduler registered");
 
+await maintenanceQueue.upsertJobScheduler(
+  "notification-scan-schedule",
+  { every: env.NOTIFICATION_SCAN_MINUTES * 60_000 },
+  {
+    name: maintenanceJobNames.scheduleNotificationScans,
+    opts: { removeOnComplete: true, removeOnFail: 100 },
+  },
+);
+log.info({ everyMinutes: env.NOTIFICATION_SCAN_MINUTES }, "notification scans scheduled");
+
 if (syncWorker) {
   await maintenanceQueue.upsertJobScheduler(
     "classroom-sync-schedule",
@@ -166,8 +205,10 @@ async function shutdown(signal: string) {
   await analysisWorker.close();
   await agentWorker.close();
   await indexWorker.close();
+  await notificationWorker.close();
   await syncQueue.close();
   await documentsQueue.close();
+  await notificationsQueue.close();
   await maintenanceQueue.close();
   await closeMongo();
   process.exit(0);

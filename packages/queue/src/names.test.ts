@@ -22,3 +22,19 @@ describe("sync job ids", async () => {
     expect(syncJobId("u1", t)).not.toContain(":");
   });
 });
+
+describe("notification scan job ids", async () => {
+  const { notificationScanJobId, NOTIFICATION_SCAN_DEDUPE_MS } = await import("./jobs");
+  it("dedupes within a window, separates students, never contains a colon", () => {
+    const t = 1_800_000_000_000;
+    const start = t - (t % NOTIFICATION_SCAN_DEDUPE_MS);
+    expect(notificationScanJobId("u1", start)).toBe(
+      notificationScanJobId("u1", start + NOTIFICATION_SCAN_DEDUPE_MS - 1),
+    );
+    expect(notificationScanJobId("u1", start)).not.toBe(
+      notificationScanJobId("u1", start + NOTIFICATION_SCAN_DEDUPE_MS),
+    );
+    expect(notificationScanJobId("u1", t)).not.toBe(notificationScanJobId("u2", t));
+    expect(notificationScanJobId("u1", t)).not.toContain(":");
+  });
+});

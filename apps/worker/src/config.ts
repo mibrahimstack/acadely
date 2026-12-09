@@ -7,6 +7,11 @@ const workerEnvSchema = serverEnvSchema.extend({
   WORKER_HEARTBEAT_MS: z.coerce.number().int().min(5_000).default(60_000),
   /** Background Classroom sync interval per student. Minimum 5 minutes to respect Google quotas. */
   SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+  /**
+   * How often every student is scanned for due reminders, deadline changes and the daily
+   * summary. A reminder can be up to this late (Phase 8).
+   */
+  NOTIFICATION_SCAN_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

@@ -16,3 +16,4 @@ export * from "./repositories/agent";
 export * from "./repositories/course-posts";
 export * from "./repositories/chunks";
 export * from "./repositories/assistant";
+export * from "./repositories/notifications";

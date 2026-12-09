@@ -476,3 +476,67 @@ test.describe("signed-in assistant (Phase 7)", () => {
     expect(blank.status()).toBe(400);
   });
 });
+
+test.describe("signed-in notifications (Phase 8)", () => {
+  test("lists stored notifications; read state is saved and survives a reload", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        notifications: true,
+      }),
+    );
+    await page.goto("/app/dashboard");
+    await page.getByRole("button", { name: "Notifications, 2 unread" }).click();
+    await expect(page.getByText("Today's deadlines")).toBeVisible();
+    await expect(page.getByText("1 due tomorrow.")).toBeVisible();
+
+    // Opening the reminder goes to its assignment and marks it read.
+    await page.getByRole("link", { name: /Reminder: Seeded/ }).click();
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+    await page.getByRole("button", { name: "Mark all read" }).click();
+    await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+  });
+
+  test("another student can't read or mark them", async ({ page, context, browser }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        notifications: true,
+      }),
+    );
+    const res = await page.request.get("/api/notifications");
+    const { notifications, unread } = (await res.json()) as {
+      notifications: { id: string }[];
+      unread: number;
+    };
+    expect(unread).toBe(2);
+
+    const other = await browser.newContext();
+    seeded.push(await seedStudent(other, { connected: true }));
+    const theirs = await other.request.get("/api/notifications");
+    expect(((await theirs.json()) as { notifications: unknown[] }).notifications).toEqual([]);
+    const csrf = (await other.cookies()).find((c) => c.name === "acadely_csrf")?.value ?? "";
+    const mark = await other.request.patch(`/api/notifications/${notifications[0]?.id}/read`, {
+      headers: { "x-acadely-csrf": csrf, origin: "http://localhost:3100" },
+    });
+    expect(mark.status()).toBe(404);
+    await other.close();
+
+    // Still unread for the owner.
+    const after = await page.request.get("/api/notifications?unread=true");
+    expect(((await after.json()) as { unread: number }).unread).toBe(2);
+  });
+});

@@ -18,7 +18,8 @@ The collections from the project brief are kept. The **additional** collections 
 | Field | Type | Notes |
 |---|---|---|
 | name, email, profileImage | string | From the Google ID token. `email` is unique. |
-| timezone | string (IANA) | Defaults to the browser-reported zone on first login and can be edited. Never guessed server-side. |
+| timezone | string (IANA)? | Set when the student saves Settings. `null` until then; pages use the browser's zone from a cookie. Never guessed server-side. |
+| detectedTimezone | string (IANA)? | *(✅ P8)* The zone the browser last reported (`POST /api/settings/detected-timezone`). Background jobs use `timezone ?? detectedTimezone`; with neither, date-only reminders and the daily summary wait. |
 | preferences | object | `{ notifications: {...}, ai: { provider, model }, demoMode: false, theme }` |
 | createdAt, updatedAt | Date | |
 | deletedAt | Date? | Soft-delete marker while the secure-deletion job runs. |
@@ -127,10 +128,18 @@ Indexes: unique `{ userId, courseId, kind, providerPostId }`; `{ userId, courseI
 `userId`, `courseId?`, `assignmentId?`, `sourceType` (`assignment` \| `course_post` \| `document`), `sourceId`, `sourceHash`, `label`, `chunkIndex`, `text`, `charStart`, `charEnd` (offsets into the indexed source text; `text` is exactly that slice), `page?`, `embeddingModel`, `createdAt`. The Qdrant point id is derived from (`sourceType`, `sourceId`, `chunkIndex`), so these records are enough to rebuild the index. `sourceHash` and `embeddingModel` let the index job skip sources that haven't changed.
 Indexes: unique `{ sourceType, sourceId, chunkIndex }`; `{ userId, courseId }`. The Phase 1 index `document_chunk_unique` is dropped by `ensureDatabase`.
 
-### notifications
-`userId`, `type`, `title`, `message`, `relatedEntityId`, `idempotencyKey`, `channels` (`[{ channel, status, sentAt }]`), `readAt`, `createdAt`.
+### notifications *(✅ P8)*
+`userId`, `type` (`deadline_reminder` \| `deadline_changed` \| `assignment_detected` \| `daily_summary`), `title`, `message` (written once, in the student's zone at creation), `relatedEntityId` (the assignment, or null), `idempotencyKey`, `channels` (`[{ channel: "in_app", status: "delivered", sentAt }]`; browser pop-ups are shown by the open tab and not recorded), `readAt`, `createdAt`.
 Indexes: `{ userId: 1, idempotencyKey: 1 }` unique (duplicate prevention); `{ userId: 1, readAt: 1, createdAt: -1 }`.
-Example key: `deadline_reminder:{assignmentId}:{dueInstantISO}:{offset}`. The key includes the due instant, so a deadline change produces a new reminder rather than suppressing it.
+
+| Type | Key | So that |
+|---|---|---|
+| deadline_reminder | `deadline_reminder:{assignmentId}:{instant or date-YYYY-MM-DD}:{lead}h` | A moved deadline (or a new lead time) gets its own reminder; the same one never repeats |
+| deadline_changed | `deadline_changed:{assignmentId}:v{sourceVersion}` | One alert per recorded change |
+| assignment_detected | `assignment_detected:{assignmentId}` | Once per assignment |
+| daily_summary | `daily_summary:{local YYYY-MM-DD}` | Once per day in the student's zone |
+
+`sourceVersions` gained `{ userId: 1, retrievedAt: -1 }` for the scan's "recent deadline changes" query.
 
 ### agentExecutions *(✅ P6)*
 `userId`, `workflowId` (`plan_assignment`), `threadId` (the LangGraph thread: the document's own `_id` in hex), `assignmentId`, `analysisId`, `trigger` (`student`), `executionStatus` (`queued` \| `running` \| `interrupted` \| `succeeded` \| `failed` \| `cancelled`), `active` (`true` while queued, running or waiting for approval; unset after), `outcome` (`created` \| `replaced` \| `kept_existing` \| null), `attempt`, `steps` (`[{ node, summary, ms }]`, as reported by the engine, with no assignment text), `notes` (validation corrections), `model`, `promptVersion`, `errorCategory`, `startedAt`, `updatedAt`, `completedAt`.

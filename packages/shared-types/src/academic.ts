@@ -245,7 +245,8 @@ export interface NotificationItem {
     | "assignment_detected"
     | "deadline_changed"
     | "review_required"
-    | "integration_failed";
+    | "integration_failed"
+    | "daily_summary";
   title: string;
   message: string;
   createdAt: string;

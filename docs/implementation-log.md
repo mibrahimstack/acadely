@@ -254,3 +254,23 @@
 - **Real data:** indexing the real account took one job: 230 sources, 249 passages, nothing unchanged on the first run. Questions about quizzes and late policy were answered from announcements with verified quotes (one invented quote was caught and dropped), and an off-topic question was refused in 0.2 s without calling the model.
 - **Found by the real run:** with `answer-v1` the model turned an October 2025 announcement's "tomorrow" into an upcoming quiz. `answer-v2` adds today's date (the student's time zone) and a rule about relative dates in dated posts; the stale items disappeared, but one sentence still repeated "in the coming week" from a two-month-old post. The date is shown with every citation; the limitation is documented.
 - **Also found:** the Assistant page loaded data outside `<Suspense>` (Next.js warning); fixed like the other pages.
+
+## 2026-12-10: Phase 8, deadline monitoring and notifications
+**Done**
+- **Worker:** a `scan-notifications` job on the `notifications` queue, scheduled for every student every `NOTIFICATION_SCAN_MINUTES` (default 5) and queued after each sync. It creates deadline reminders, deadline-change alerts, new-assignment alerts and a daily summary from stored data. Rules in `apps/worker/src/notifications/` (pure functions); design in docs/architecture.md §3.5.
+- **Database:** notification repository (create-once by idempotency key, list, unread count, mark read, mark all read); `users.detectedTimezone`; a `sourceVersions` index for recent changes.
+- **Web:** the workspace bell menu shows stored notifications, polls every minute, saves read state, and shows browser pop-ups for new ones while a tab is open (when allowed in Settings). API: `GET /api/notifications`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`, `POST /api/settings/detected-timezone`. Settings text updated; email is labelled "Not built".
+
+**Decisions**
+- **Scan stored state instead of reacting to sync events.** A sync that fails after storing part of its changes is retried, and the retry sees nothing new, so event-driven alerts could be lost. Reading `sourceVersions` makes scans repeatable; the unique key makes repeats no-ops.
+- **Date-only deadlines are reminded from the start of the due day** in the student's zone (the earliest moment the deadline can be). No time is invented for the deadline, and the reminder can't be late.
+- **Lead hours are elapsed hours.** Across a DST change, "24 hours before" isn't the same wall-clock time the day before; tested.
+- **The start of a day is searched for, not assumed.** Node's tzdata (2026e) shows the spring DST day starting at 01:00 in Santiago, Havana, Beirut and the Azores.
+- **The browser's zone is stored** (`detectedTimezone`) because the real account had no zone saved: pages used a cookie the worker can't read. Without any zone, date-only reminders and summaries wait rather than guess.
+- **New-assignment alerts need two signals:** first seen after the first full sync, and created in Classroom within 7 days. The first alone would announce old work from a course that failed to load earlier.
+- **Not built:** email (needs a mail service and its credentials), push notifications with no tab open, and an integration-failure notification (the connection banner already shows broken connections).
+
+**Verified**
+- Unit: 33 time-rule tests (DST, skipped midnight, date line, messages, summary). Integration on real MongoDB: 9 scan tests including the simulated-week replay (exactly 12 notifications, no duplicates, under parallel and repeated scans and a replayed sync), and 3 repository tests (20 concurrent inserts → 1).
+- **Found while testing:** the Phase 6 E2E test "progress is saved" failed 3 times out of 3. Ticking a task and reloading at once cancelled the save request, so the tick was lost (the race noted under Phase 6; the workspace's extra requests on load made it reproducible). Fixed in the app, not the test: task ticks are sent with `keepalive`, so the browser finishes them after the page unloads. 5 out of 5 runs passed afterwards.
+- **Real account:** after the restart the browser zone (Asia/Karachi) was stored and the scheduled scan ran: `{"reminders":0,"changes":0,"detected":0,"summary":0}, needsTimezone 0`. That is the correct result for the data: the only deadline change in the last week is on work already turned in, the next open deadline is more than 7 days away (so its 24-hour reminder isn't due), and the scan ran before 07:00 local time, so no summary yet.

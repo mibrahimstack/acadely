@@ -64,11 +64,14 @@ export function startSyncWorker(
     // Temporary failures are retried by BullMQ (attempts/backoff set by the producer).
     if (outcome.status === "failed_retryable")
       throw new Error(`Retryable sync failure: ${outcome.category}`);
-    // Partial syncs too: whatever was stored is worth indexing. A failure to queue doesn't
-    // fail the sync; the next sync queues indexing again.
+    // Partial syncs too: whatever was stored is worth indexing and checking for reminders.
+    // A failure to queue doesn't fail the sync; the next sync and the scan schedule catch up.
     if ("counts" in outcome)
       await onSynced(job.data.userId).catch((err: unknown) =>
-        log.warn({ userId: job.data.userId, err: String(err) }, "could not queue indexing"),
+        log.warn(
+          { userId: job.data.userId, err: String(err) },
+          "could not queue indexing or notification scan",
+        ),
       );
     return outcome;
   };

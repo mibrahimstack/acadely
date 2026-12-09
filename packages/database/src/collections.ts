@@ -91,6 +91,8 @@ export const collections = {
     indexes: [
       { key: { entityId: 1, version: 1 }, unique: true, name: "entity_version_unique" },
       { key: { entityId: 1, contentHash: 1 }, name: "entity_hash" },
+      // Phase 8: recent deadline changes per student (notification scan).
+      { key: { userId: 1, retrievedAt: -1 }, name: "user_retrieved" },
     ],
   }),
   assignmentAnalyses: spec({

@@ -110,12 +110,15 @@ An answer message has `status` `answered`, `not_in_materials` (the fixed refusal
 
 Not built in Phase 7: regenerate, feedback, and the opt-in "general knowledge" block from architecture.md §4.
 
-## Notifications (Phase 8)
-| Method | Path |
-|---|---|
-| GET | `/api/notifications` (`?unread=true`) |
-| PATCH | `/api/notifications/:id/read` |
-| POST | `/api/notifications/read-all` |
+## Notifications (✅ Phase 8)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/notifications` (`?unread=true`) | `{ notifications[], unread }`: the newest 50 and the total unread count. `Cache-Control: no-store`. |
+| PATCH | `/api/notifications/:id/read` | (CSRF) `204`; `404` if unknown or another student's. Marking twice keeps the first read time. |
+| POST | `/api/notifications/read-all` | (CSRF) `{ marked }` |
+| POST | `/api/settings/detected-timezone` | (CSRF) `{ timezone }` (valid IANA zone) → `204`. Sent by the workspace once per tab session; doesn't change the zone chosen in Settings. |
+
+Notifications are created only by the worker (`docs/architecture.md` §3.5); there is no endpoint that creates one. The menu polls `GET /api/notifications` every 60 s and on window focus.
 
 ## Activity (Phase 6: not built yet; activity appears on the dashboard, including `plan.*` and `approval.*` entries)
 | GET | `/api/activity` | Audit log, `?actor=student\|agent\|system` |

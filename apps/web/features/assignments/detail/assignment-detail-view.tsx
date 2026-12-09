@@ -99,13 +99,16 @@ export function AssignmentDetailView({
       saved(done ? "Task completed" : "Task reopened");
       return;
     }
-    // Real app: saved on the server; the change is undone if saving fails.
-    apiFetch(`/api/tasks/${id}`, { method: "PATCH", body: { status } }).catch((err: unknown) => {
-      setTaskStatus(id, before);
-      toast.error("Couldn’t save the task", {
-        description: err instanceof ApiRequestError ? err.message : undefined,
-      });
-    });
+    // Real app: saved on the server; the change is undone if saving fails. keepalive: a
+    // tick followed at once by leaving or reloading the page must still be saved.
+    apiFetch(`/api/tasks/${id}`, { method: "PATCH", body: { status }, keepalive: true }).catch(
+      (err: unknown) => {
+        setTaskStatus(id, before);
+        toast.error("Couldn’t save the task", {
+          description: err instanceof ApiRequestError ? err.message : undefined,
+        });
+      },
+    );
   };
 
   const resolveConflict = (conflictId: string, index: number) => {

@@ -24,6 +24,11 @@ export interface UserDoc {
   email: string;
   profileImage: string | null;
   timezone: string | null;
+  /**
+   * The zone the student's browser reported (Phase 8). Used by background jobs only while
+   * `timezone` (chosen in Settings) is null. Never guessed from IP.
+   */
+  detectedTimezone?: string | null;
   preferences: UserPreferences;
   createdAt: Date;
   updatedAt: Date;
@@ -531,5 +536,25 @@ export interface MessageDoc {
   embeddingModel: string | null;
   promptVersion: string | null;
   durationMs: number | null;
+  createdAt: Date;
+}
+
+// ---------------------------------------------------------------- Phase 8: notifications
+
+export type NotificationTypeValue =
+  "deadline_reminder" | "deadline_changed" | "assignment_detected" | "daily_summary";
+
+export interface NotificationDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  type: NotificationTypeValue;
+  title: string;
+  message: string;
+  /** The assignment the notification is about, or null (daily summary). */
+  relatedEntityId: ObjectId | null;
+  /** Unique per student: the same event can never produce a second notification. */
+  idempotencyKey: string;
+  channels: { channel: "in_app"; status: "delivered"; sentAt: Date }[];
+  readAt: Date | null;
   createdAt: Date;
 }

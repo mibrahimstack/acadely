@@ -5,6 +5,7 @@ import {
   addMessage,
   createAnalysisRun,
   createConversation,
+  createNotification,
   createPlanExecution,
   createSession,
   deleteUserData,
@@ -55,6 +56,8 @@ export async function seedStudent(
     plan?: "stored" | "approval";
     /** A stored assistant conversation: one cited answer and one refusal (no engine call). */
     conversation?: boolean;
+    /** Two unread notifications as the worker would store them: a reminder and a summary. */
+    notifications?: boolean;
   } = {},
 ): Promise<SeededStudent> {
   const d = await db();
@@ -104,6 +107,7 @@ export async function seedStudent(
       if (opts.assignments && opts.conversation) await seedConversation(d, user._id);
     }
   }
+  if (opts.notifications) await seedNotifications(d, user._id);
   const { token, expiresAt } = await createSession(d, user._id, "playwright");
   const base = {
     domain: "localhost",
@@ -116,6 +120,30 @@ export async function seedStudent(
     { ...base, name: "acadely_csrf", value: randomToken(), httpOnly: false },
   ]);
   return { userId: user._id, email, name };
+}
+
+async function seedNotifications(d: Awaited<ReturnType<typeof db>>, userId: ObjectId) {
+  const [first] = await listAssignments(d, userId);
+  await createNotification(
+    d,
+    {
+      userId,
+      type: "daily_summary",
+      title: "Today's deadlines",
+      message: "1 due tomorrow.",
+      relatedEntityId: null,
+      idempotencyKey: "daily_summary:e2e",
+    },
+    new Date(Date.now() - 2 * 3600_000),
+  );
+  await createNotification(d, {
+    userId,
+    type: "deadline_reminder",
+    title: `Reminder: ${first?.title ?? "Seeded assignment"}`,
+    message: "Due tomorrow (seeded).",
+    relatedEntityId: first?._id ?? null,
+    idempotencyKey: "deadline_reminder:e2e",
+  });
 }
 
 export async function removeStudent(s: SeededStudent) {

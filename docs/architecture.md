@@ -64,11 +64,11 @@ flowchart LR
 
 ### 2.2 `apps/worker` — Node.js background processor
 - BullMQ queues: `sync`, `analysis`, `agent` (✅ P6: planning runs and their resumes; see [agent-workflows.md](agent-workflows.md)), `documents`, `notifications`, `maintenance`.
-- Job schedulers (BullMQ repeatable jobs) handle periodic Classroom sync per connected account, deadline scans, daily summaries and retention cleanup.
+- Job schedulers (BullMQ repeatable jobs) handle periodic Classroom sync per connected account and (✅ P8) notification scans every `NOTIFICATION_SCAN_MINUTES`; retention cleanup is still to come.
 - Calls Google APIs with decrypted tokens. It refreshes tokens and marks connections `needs_reauth` when a refresh fails.
 - Normalizes provider records, computes content hashes, detects changes and writes source versions.
 - Triggers AI analysis by calling the AI engine with **source content only** (text and file bytes), never tokens.
-- Dead-letter handling: after the retry budget runs out, a job moves to a failed state. It is recorded in `syncRuns`/`agentExecutions` and an integration-failure notification is raised.
+- Dead-letter handling: after the retry budget runs out, a job moves to a failed state. It is recorded in `syncRuns`/`agentExecutions`. (An integration-failure notification is not built; the connection banner shows broken connections.)
 
 **Why Google calls live in TypeScript and not in Python:** one trust zone holds credentials, which keeps decryption keys out of the AI service. An AI service that reads untrusted documents is the component most exposed to prompt injection. It should not have anything to exfiltrate.
 
@@ -138,6 +138,29 @@ Indexing: after every Classroom sync, upload or deletion an `index-sources` job 
 Answering: `question → embed (Ollama) → Qdrant top 5, filtered by userId (+ courseId when the conversation is scoped) → drop passages under the model's relevance floor → model writes segments, each with passage numbers and verbatim quotes → engine keeps only segments whose quote occurs in the cited passage → web server checks each citation again against the stored chunk → stored and shown`.
 
 If no passage passes the floor, the model isn't called. If no segment survives verification, the answer is the fixed refusal: "I couldn't find this in your materials. Check the course page or ask your instructor." The floor alone can't separate answerable from unanswerable questions (their score ranges overlap in the evaluation; docs/testing.md), so the refusal depends on the quote check. Answers aren't streamed: a segment can be shown only after its quote is verified. The opt-in "General knowledge, not from your course materials" block is not built yet.
+
+### 3.5 Deadline monitoring and notifications *(✅ Phase 8)*
+```
+maintenance scheduler (every NOTIFICATION_SCAN_MINUTES, default 5) ─┐
+classroom sync finished (succeeded or partial) ─────────────────────┤
+                                                                    ▼
+             "notifications" queue: scan-notifications(userId)  (job id deduped per 30 s)
+                └─▶ worker reads stored state and inserts every notification that should exist now:
+                     reminders · recent deadline changes · new assignments · daily summary
+                     each insert has a unique idempotency key → repeats are no-ops
+web: bell menu polls GET /api/notifications every 60 s (and on focus)
+```
+**Why a scan of stored state, not sync events:** sync events are transient. A sync that fails after storing some courses is retried, and the retry sees no change, so an event-driven notifier would lose that deadline change. The scan reads `sourceVersions` and `assignments`, so a retried, replayed or concurrent scan reaches the same answer, and the unique key `{ userId, idempotencyKey }` turns every repeat into a no-op.
+
+Rules (all deterministic, `apps/worker/src/notifications/rules.ts`):
+- **Which work:** open (`not_started`, `in_progress`), still in Classroom, with a deadline that hasn't passed. Turned-in, returned and removed work gets nothing.
+- **Reminder time:** `lead` hours (Settings: 1, 6, 24, 48 or 72) before the earliest moment the deadline can fall on. For an exact deadline that is its instant. For a **date-only** deadline (Classroom gave no time) it is the start of that day in the student's zone; no time is invented for the deadline, and reminding against the earliest possible moment means the reminder is never late. Lead hours are elapsed hours, so across a DST change a 24-hour reminder lands at a different wall-clock hour. The start of a day is found by search, not assumed to be midnight: in Santiago, Havana, Beirut and the Azores the spring DST day starts at 01:00.
+- **Missed reminders:** if the worker was down when a reminder was due, it is sent on the next scan, as long as the deadline hasn't passed.
+- **Deadline changes:** one per recorded source version whose diff includes `due`, within the last 7 days, for open work.
+- **New assignments:** first seen after the student's first full sync *and* created in Classroom within the last 7 days, so neither the first import nor a course that failed to load earlier floods the menu.
+- **Daily summary:** from 07:00 in the student's zone, once per local date, with counts of open work due today, tomorrow, in the next 7 days, and deadlines missed in the last 7 days. Not created on a day with none of these.
+- **Time zone:** `timezone` (Settings) or else `detectedTimezone` (browser). Without either, exact-deadline reminders still work (shown in UTC); date-only reminders and summaries wait and are counted as `needsTimezone`.
+- **Channels:** in-app (stored). Browser pop-ups use the Notification API in an open Acadely tab when the student allowed them; there is no push service, so nothing pops up when no tab is open. Email isn't built (it needs a mail service).
 
 ## 4. Provider abstraction (future LMS support)
 

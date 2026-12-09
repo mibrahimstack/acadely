@@ -1,6 +1,13 @@
 import "server-only";
-import type { CourseDoc, PublicConnectedAccount, SyncRunDoc, UserDoc } from "@acadely/database";
+import type {
+  CourseDoc,
+  NotificationDoc,
+  PublicConnectedAccount,
+  SyncRunDoc,
+  UserDoc,
+} from "@acadely/database";
 import { classroomCapabilities } from "@acadely/google";
+import type { NotificationItem } from "@acadely/shared-types";
 
 /**
  * Database documents → response shapes. Every API response goes through these so no
@@ -63,3 +70,16 @@ export function syncRunView(r: SyncRunDoc | null) {
 }
 
 export type SyncRunView = NonNullable<ReturnType<typeof syncRunView>>;
+
+/** A stored notification as the notifications menu renders it. */
+export function notificationView(n: NotificationDoc): NotificationItem {
+  return {
+    id: n._id.toHexString(),
+    type: n.type,
+    title: n.title,
+    message: n.message,
+    createdAt: n.createdAt.toISOString(),
+    read: n.readAt !== null,
+    relatedAssignmentId: n.relatedEntityId?.toHexString() ?? null,
+  };
+}

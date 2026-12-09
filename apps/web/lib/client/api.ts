@@ -21,10 +21,14 @@ function csrfToken(): string {
   );
 }
 
-/** fetch wrapper for /api routes: JSON in/out, CSRF header on writes, typed errors. */
+/**
+ * fetch wrapper for /api routes: JSON in/out, CSRF header on writes, typed errors.
+ * `keepalive` lets a small write finish even if the student leaves or reloads the page
+ * right after it (the browser would otherwise cancel it).
+ */
 export async function apiFetch<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
   const method = init.method ?? "GET";
   const res = await fetch(path, {
@@ -36,6 +40,7 @@ export async function apiFetch<T>(
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     credentials: "same-origin",
+    ...(init.keepalive ? { keepalive: true } : {}),
   });
   return readResponse<T>(res);
 }

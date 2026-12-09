@@ -10,7 +10,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { DemoBanner } from "@/features/demo/demo-banner";
 import { getDemoContext } from "@/features/demo/demo-context";
 import { AppSidebar } from "@/features/workspace/app-sidebar";
-import { NotificationsMenu } from "@/features/workspace/notifications-menu";
+import { DemoNotificationsMenu } from "@/features/workspace/notifications-menu";
 
 export const metadata: Metadata = {
   title: { default: "Demo", template: "%s · Demo · Acadely" },
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 
 async function DemoNotifications() {
   const { workspace, now } = await getDemoContext();
-  return <NotificationsMenu initial={workspace.notifications} basePath="/demo" now={now} />;
+  return <DemoNotificationsMenu initial={workspace.notifications} basePath="/demo" now={now} />;
 }
 
 export default function DemoLayout({ children }: LayoutProps<"/demo">) {

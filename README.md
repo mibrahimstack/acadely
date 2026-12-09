@@ -2,7 +2,7 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Project status: Phase 7 complete: a cited assistant over the student's own course materials.** Classroom assignments, announcements and material descriptions, plus uploaded files, are indexed locally (Ollama embeddings, Qdrant). Every sentence of an answer is backed by a verified quote, and questions the materials don't answer get "not in your materials". Earlier phases: assignment sync with version history, quote-backed requirement analysis, and a planning agent with checkpoints and approval. Explore with sample data at `/demo` (the assistant needs real synced data). See [docs/roadmap.md](docs/roadmap.md) and the measured results in [docs/testing.md](docs/testing.md).
+> **Project status: Phase 8 complete: deadline reminders, change alerts and a daily summary.** A background scan creates each notification exactly once, in the student's time zone, including deadlines with no time and DST changes. Phase 7 added a cited assistant over the student's own course materials: Classroom assignments, announcements and material descriptions, plus uploaded files, are indexed locally (Ollama embeddings, Qdrant). Every sentence of an answer is backed by a verified quote, and questions the materials don't answer get "not in your materials". Earlier phases: assignment sync with version history, quote-backed requirement analysis, and a planning agent with checkpoints and approval. Explore with sample data at `/demo` (the assistant needs real synced data). See [docs/roadmap.md](docs/roadmap.md) and the measured results in [docs/testing.md](docs/testing.md).
 
 ## Why
 Students spread across several courses have to check Classroom, email and attached documents every day to know what is due and what is actually being asked of them. Acadely does that checking continuously and shows, for every piece of information, **where it came from**.
@@ -106,6 +106,7 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 | `LOG_LEVEL` | all | `info` |
 | `WORKER_HEALTH_PORT`, `WORKER_HEARTBEAT_MS` | worker | `4100`, `60000` |
 | `SYNC_INTERVAL_MINUTES` | worker | `30` (min 5): background Classroom sync interval |
+| `NOTIFICATION_SCAN_MINUTES` | worker | `5` (1–60): how often reminders and summaries are checked; a reminder can be this late |
 | `OLLAMA_URL` | ai-engine | `http://127.0.0.1:11434` (on Windows, `localhost` adds ~2 s per request) |
 | `AI_MODEL` | ai-engine | empty: analysis answers "No AI model is configured" until set |
 | `AI_TIMEOUT_S` | ai-engine | `600`: limit for one model call |
@@ -148,6 +149,7 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 - Scanned PDFs (images without a text layer) can't be read: there's no OCR.
 - The assistant answers only from text Acadely stores: assignment descriptions, announcements, material descriptions and uploaded files. Most Classroom materials are Drive files, which aren't read yet, so many questions about them get "not in your materials". Each question is answered on its own (follow-ups don't see earlier turns), and a 3 B model sometimes repeats relative wording from an old post ("next week"); every citation shows the post's date.
 - Analysis quality depends on the local model. Every requirement shown is backed by an exact quote, but a small model can miss requirements; the evaluation report says how often.
+- Notifications appear in the app's bell menu, and as browser pop-ups only while an Acadely tab is open. There's no email and no push service yet. Reminders for deadlines without a time, and the daily summary, need your time zone: it's taken from your browser the first time you open the workspace.
 - Schools can block third-party access to Classroom. In that case Acadely shows the error and offers manual upload.
 
 ## License
