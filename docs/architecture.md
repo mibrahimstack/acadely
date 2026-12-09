@@ -12,7 +12,7 @@ Status: **Phase 1**. The infrastructure is implemented: services, health checks,
 | Proactive | Background workers sync on a schedule, independently of the UI. Push notifications (Pub/Sub) can be added later behind the same "source event" interface. |
 | Reliable / recoverable | Jobs are idempotent and keyed. LangGraph checkpoints persist to MongoDB. Every workflow run is recorded. |
 | Privacy | Google tokens never leave the TypeScript trust zone. The AI engine receives content, never credentials. Local LLMs and local embeddings by default. |
-| Cost-efficient | Local Ollama and Sentence Transformers by default. Analysis re-runs only when a source content hash changes. |
+| Cost-efficient | Local Ollama for generation and embeddings by default. Analysis re-runs only when a source content hash changes. |
 | Extensible to other LMSs | Each provider sits behind a `SourceProvider` adapter that emits normalized records. Google Classroom is the first adapter. |
 
 ## 2. Services
@@ -31,7 +31,7 @@ flowchart LR
   subgraph PY["Python AI zone (no credentials)"]
     AI[services/ai-engine<br/>FastAPI + LangGraph]
     OLLAMA[(Ollama<br/>local LLM)]
-    EMB[Sentence Transformers<br/>in-process]
+    EMB[Embeddings<br/>via Ollama]
   end
 
   MONGO[(MongoDB<br/>app data + LangGraph checkpoints)]
@@ -78,7 +78,7 @@ flowchart LR
 - LangGraph graphs: planning (✅ P6) and the assistant (RAG, Phase 7). Assignment analysis and validation run as a single call (`/v1/analysis/run`), retried whole by the worker. See [agent-workflows.md](agent-workflows.md).
 - Checkpointer: `langgraph-checkpoint-mongodb`, so workflow state survives restarts in the same MongoDB.
 - Model provider interface: `ollama` (default), with `openai_compatible` as an option. Further providers can be added behind the same protocol. Only structured-output-capable calls are used for extraction.
-- Embeddings: Sentence Transformers, in process, model configurable.
+- Embeddings: Ollama's `/api/embed` with each model's documented query/document prompts (`app/rag/embeddings.py`), model set by `EMBED_MODEL`. Sentence Transformers was planned, but it needs PyTorch in the engine (gigabytes of RAM and disk on an 8 GB laptop), while Ollama is already running for generation.
 - Vector store interface: Qdrant implementation first (see §5).
 
 ### 2.4 Data stores
@@ -132,10 +132,12 @@ Uploads take a separate, synchronous path: `POST /api/assignments/:id/documents`
 
 The model proposes; code decides. A requirement whose quote can't be found is stored as `rejected` (kept for the record, never shown as a requirement). Status is `validation_failed` when nothing could be verified, `needs_clarification` when an ambiguity or a date conflict needs the student, and `analyzed` otherwise. A sync that brings a new version resets the assignment to `pending`, and the page marks the old analysis as describing an earlier version.
 
-### 3.4 Assistant (RAG)
-`question → embed → Qdrant top-k (filtered by userId + courseId) → relevance threshold → answer grounded in passages with [n] citations → citation check (every [n] maps to a retrieved chunk) → stream`
+### 3.4 Assistant (RAG) *(✅ Phase 7)*
+Indexing: after every Classroom sync, upload or deletion an `index-sources` job (queue `documents`) compares the student's sources (assignment title + description, course posts with text, processed uploads) with `documentChunks` by content hash and embedding model. Changed sources go to the engine's `/v1/index/source` (chunk ≤ 1,000 characters with exact offsets → embed with Ollama → replace the source's points in Qdrant); the returned chunks are stored in `documentChunks`. Passages of sources that are gone are removed from both.
 
-If nothing passes the threshold, the answer says so. A general explanation can follow only if the user requests it, and it is rendered in a visually distinct "General knowledge, not from your course materials" block.
+Answering: `question → embed (Ollama) → Qdrant top 5, filtered by userId (+ courseId when the conversation is scoped) → drop passages under the model's relevance floor → model writes segments, each with passage numbers and verbatim quotes → engine keeps only segments whose quote occurs in the cited passage → web server checks each citation again against the stored chunk → stored and shown`.
+
+If no passage passes the floor, the model isn't called. If no segment survives verification, the answer is the fixed refusal: "I couldn't find this in your materials. Check the course page or ask your instructor." The floor alone can't separate answerable from unanswerable questions (their score ranges overlap in the evaluation; docs/testing.md), so the refusal depends on the quote check. Answers aren't streamed: a segment can be shown only after its quote is verified. The opt-in "General knowledge, not from your course materials" block is not built yet.
 
 ## 4. Provider abstraction (future LMS support)
 
@@ -170,7 +172,7 @@ Versions are verified on 2026-11-30 and pinned by lockfiles in Phase 1. Exact pa
 | Auth | Custom OAuth 2.0 + OIDC using `google-auth-library`, DB sessions | It needs fine control over incremental scopes, recorded granted scopes, encrypted token storage and revocation. Fewer moving parts than a general auth framework. |
 | AI service | Python **3.13** (official signed build), FastAPI 0.165, Pydantic 2.14, uv 0.13 lockfile. LangGraph 1.2 and `langgraph-checkpoint-mongodb` 0.5 (✅ P6). On Windows the engine runs in a Linux dev container, because Smart App Control blocks the checkpointer's compiled `ormsgpack` dependency. | PyTorch has no Windows wheels for 3.15. The uv-managed (unsigned) Python is blocked by Smart App Control on the dev machine (see README). |
 | LLM | Ollama (local), provider-agnostic interface | Model chosen in Phase 5 by evaluation, not by preference. |
-| Embeddings | Sentence Transformers, default candidate `BAAI/bge-small-en-v1.5` (384-d) | Chosen by retrieval evaluation in Phase 7. Configurable. |
+| Embeddings | Ollama embedding models; **`embeddinggemma:300m`** (768-d) | Chosen by the Phase 7 retrieval evaluation over `all-minilm` and `nomic-embed-text` (docs/testing.md). Configurable with `EMBED_MODEL`. |
 | Vector store | **Qdrant** (Docker, local) behind `VectorStore` interface | Free, local, payload filtering by `userId`/`courseId`. MongoDB Community vector search was considered. Its self-managed availability and maturity are *unverified*, and the interface allows switching. |
 | Docs parsing | PyMuPDF, python-docx | PyMuPDF is AGPL-licensed. That is acceptable for a portfolio/open-source project and is flagged in the risk register for commercial use. |
 | Tests | Vitest, React Testing Library, Playwright, Pytest, Ruff, mypy/pyright, `tsc --noEmit` | |

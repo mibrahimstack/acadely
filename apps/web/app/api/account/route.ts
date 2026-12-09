@@ -1,6 +1,7 @@
-import { deleteUserData } from "@acadely/database";
+import { deleteUserData, hasIndexedSources } from "@acadely/database";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { aiEngine } from "@/lib/server/analysis";
 import { guardApi } from "@/lib/server/api";
 import { apiError, validationError } from "@/lib/server/api-error";
 import { authConfig } from "@/lib/server/auth-config";
@@ -48,6 +49,18 @@ export async function DELETE(request: Request) {
       return apiError(
         "UPSTREAM_ERROR",
         "Couldn't revoke Google access, so nothing was deleted. Try again shortly.",
+      );
+    }
+  }
+  // Passages indexed for the assistant are also stored as vectors (with their text) in
+  // Qdrant. Remove them first; if that fails, nothing is deleted, so none are orphaned.
+  if (await hasIndexedSources(db, user._id)) {
+    try {
+      await aiEngine().indexDelete(user._id.toHexString(), null);
+    } catch {
+      return apiError(
+        "UPSTREAM_ERROR",
+        "Couldn't remove your assistant index right now, so nothing was deleted. Try again shortly.",
       );
     }
   }

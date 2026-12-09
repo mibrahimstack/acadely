@@ -10,7 +10,7 @@ export function buildValidator(spec: CollectionSpec): Document {
 
 /**
  * Idempotent. Creates missing collections, re-applies validators to existing
- * ones (collMod) and creates indexes (a no-op for identical existing indexes).
+ * ones (collMod), drops retired indexes and creates indexes (a no-op for identical existing ones).
  */
 export async function ensureDatabase(db: Db): Promise<{ created: string[]; updated: string[] }> {
   const existing = new Set(
@@ -31,6 +31,14 @@ export async function ensureDatabase(db: Db): Promise<{ created: string[]; updat
     } else {
       await db.createCollection(spec.name, options);
       created.push(spec.name);
+    }
+    if (spec.retiredIndexes?.length) {
+      const present = new Set(
+        (await db.collection(spec.name).listIndexes().toArray()).map((i) => String(i.name)),
+      );
+      for (const name of spec.retiredIndexes) {
+        if (present.has(name)) await db.collection(spec.name).dropIndex(name);
+      }
     }
     if (spec.indexes.length > 0) await db.collection(spec.name).createIndexes([...spec.indexes]);
   }

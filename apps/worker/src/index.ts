@@ -2,6 +2,9 @@ import { closeMongo, ensureDatabase, getDb, pingMongo } from "@acadely/database"
 import {
   bullConnection,
   defaultJobOptions,
+  indexJobId,
+  indexJobNames,
+  indexJobOptions,
   maintenanceJobNames,
   pingRedis,
   queueNames,
@@ -9,6 +12,7 @@ import {
   syncJobNames,
   syncJobOptions,
   type ClassroomSyncJob,
+  type IndexJob,
 } from "@acadely/queue";
 import { Queue, Worker } from "bullmq";
 import { loadWorkerEnv } from "./config";
@@ -23,6 +27,7 @@ import { scheduleSyncs } from "./processors/schedule-syncs";
 import { throttle } from "./throttle";
 import { startAgentWorker } from "./workers/agent-worker";
 import { startAnalysisWorker } from "./workers/analysis-worker";
+import { startIndexWorker } from "./workers/index-worker";
 import { startSyncWorker } from "./workers/sync-worker";
 
 const env = loadWorkerEnv();
@@ -58,7 +63,21 @@ maintenanceQueue.on("error", (err) => logConnectionError("queue", err));
 const syncQueue = new Queue<ClassroomSyncJob>(queueNames.sync, { connection });
 syncQueue.on("error", (err) => logConnectionError("sync-queue", err));
 
-const syncWorker = startSyncWorker(env, log);
+// After a sync stores new content, its passages are (re)indexed for the assistant.
+const documentsQueue = new Queue<IndexJob>(queueNames.documents, { connection });
+documentsQueue.on("error", (err) => logConnectionError("documents-queue", err));
+const enqueueIndex = async (userId: string) => {
+  await documentsQueue.add(
+    indexJobNames.reconcile,
+    { userId },
+    {
+      ...indexJobOptions,
+      jobId: indexJobId(userId),
+    },
+  );
+};
+
+const syncWorker = startSyncWorker(env, log, enqueueIndex);
 syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
 
 const analysisWorker = startAnalysisWorker(env, log);
@@ -66,6 +85,9 @@ analysisWorker.on("error", (err) => logConnectionError("analysis-worker", err));
 
 const agentWorker = startAgentWorker(env, log);
 agentWorker.on("error", (err) => logConnectionError("agent-worker", err));
+
+const indexWorker = startIndexWorker(env, log);
+indexWorker.on("error", (err) => logConnectionError("index-worker", err));
 
 const maintenanceWorker = new Worker(
   queueNames.maintenance,
@@ -143,7 +165,9 @@ async function shutdown(signal: string) {
   await syncWorker?.close();
   await analysisWorker.close();
   await agentWorker.close();
+  await indexWorker.close();
   await syncQueue.close();
+  await documentsQueue.close();
   await maintenanceQueue.close();
   await closeMongo();
   process.exit(0);

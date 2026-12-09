@@ -14,6 +14,7 @@ export const limits = {
   sync: { bucket: "sync", limit: 10, windowSeconds: 60 },
   analyze: { bucket: "analyze", limit: 10, windowSeconds: 60 },
   plan: { bucket: "plan", limit: 10, windowSeconds: 60 },
+  assistant: { bucket: "assistant", limit: 20, windowSeconds: 60 },
   upload: { bucket: "upload", limit: 20, windowSeconds: 60 },
   general: { bucket: "general", limit: 120, windowSeconds: 60 },
 } satisfies Record<string, RateLimit>;

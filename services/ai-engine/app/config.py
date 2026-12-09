@@ -27,8 +27,12 @@ class Settings(BaseSettings):
     mongodb_uri: str = Field(default="mongodb://localhost:27017", alias="MONGODB_URI")
     mongodb_db: str = Field(default="acadely", alias="MONGODB_DB")
     # Local model runtime (Ollama). The model is chosen by evaluation (docs/testing.md), not by default.
-    ollama_url: str = Field(default="http://localhost:11434", alias="OLLAMA_URL")
+    ollama_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_URL")
     ai_model: str | None = Field(default=None, alias="AI_MODEL")
+    # Retrieval (Phase 7): vectors in Qdrant, embeddings from Ollama. The embedding model is
+    # chosen by the retrieval evaluation (docs/testing.md), like AI_MODEL.
+    qdrant_url: str = Field(default="http://localhost:6333", alias="QDRANT_URL")
+    embed_model: str | None = Field(default=None, alias="EMBED_MODEL")
     # Seconds one analysis may take. Small models on a laptop CPU need a few minutes.
     ai_timeout_s: float = Field(default=600.0, alias="AI_TIMEOUT_S", gt=0)
 

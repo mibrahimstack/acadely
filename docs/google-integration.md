@@ -38,6 +38,7 @@ Triggers: sign-in, "Sync now", and a **background schedule** (every `SYNC_INTERV
    - Impossible dates → no deadline (kept in `raw`).
    - Zero or missing `maxPoints` = ungraded.
    - Attachments are summarized by kind (Drive, YouTube, link, form); their content is read in Phase 5.
+4a. **Course posts (Phase 7)**, each only if its scope was granted: `courses/{id}/courseWorkMaterials` (list field `courseWorkMaterial`, PUBLISHED only for students) and `courses/{id}/announcements`. Stored in `coursePosts` with title (materials only), text, attachment references and the Classroom link; a post missing from a complete listing is marked `unavailable`. After the run the worker queues indexing for the assistant. Verified on real data (2026-12-09): 344 materials (24 with a description, 552 attachments) and 97 announcements, all with text. Most material content is therefore in Drive files, which aren't read (§2.3).
 5. **Status:** `TURNED_IN` → turned in, `RETURNED` → returned. `NEW`, `CREATED` and `RECLAIMED_BY_STUDENT` don't override the student's own progress (un-submitting resets "turned in" to "not started").
 6. **Versioning and change detection:** see [database.md](database.md) (assignments, sourceVersions).
 7. **Failure isolation:**

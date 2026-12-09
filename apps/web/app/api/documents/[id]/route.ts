@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { guardApi } from "@/lib/server/api";
 import { apiError } from "@/lib/server/api-error";
 import { appDb } from "@/lib/server/db";
+import { requestIndexing } from "@/lib/server/indexing";
 
 /**
  * DELETE /api/documents/:id: remove a file the student shared (its extracted text goes with
@@ -24,5 +25,7 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/documents
     actor: "student",
     relatedEntityId: new ObjectId(id),
   });
+  // Its passages leave the assistant's index too.
+  await requestIndexing(userId);
   return new Response(null, { status: 204 });
 }

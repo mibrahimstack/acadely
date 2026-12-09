@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { normalizeCourseWork, normalizeDue, submissionStatus } from "./normalize-coursework";
+import {
+  normalizeAnnouncement,
+  normalizeCourseWork,
+  normalizeCourseWorkMaterial,
+  normalizeDue,
+  submissionStatus,
+} from "./normalize-coursework";
 
 describe("normalizeDue (Classroom dueDate/dueTime are UTC)", () => {
   it("combines date and time into a UTC instant", () => {
@@ -106,5 +112,38 @@ describe("submissionStatus", () => {
     expect(submissionStatus("RETURNED")).toBe("returned");
     for (const s of ["NEW", "CREATED", "RECLAIMED_BY_STUDENT", undefined] as const)
       expect(submissionStatus(s)).toBeNull();
+  });
+});
+
+describe("course posts", () => {
+  it("keeps a material's title and description exactly and lists its files", () => {
+    const n = normalizeCourseWorkMaterial({
+      id: "m1",
+      courseId: "c1",
+      title: "Week 3 slides",
+      description: "Read chapter 4 before the lab.\n\nSlides attached.",
+      materials: [
+        { driveFile: { driveFile: { id: "f1", title: "week3.pdf", alternateLink: "u" } } },
+      ],
+      alternateLink: "https://classroom.google.com/m1",
+      creationTime: "2026-12-01T09:00:00Z",
+      updateTime: "2026-12-02T09:00:00Z",
+    });
+    expect(n).toMatchObject({
+      kind: "material",
+      title: "Week 3 slides",
+      text: "Read chapter 4 before the lab.\n\nSlides attached.",
+      providerUpdatedAt: "2026-12-02T09:00:00Z",
+    });
+    expect(n.materials).toEqual([{ kind: "drive", id: "f1", title: "week3.pdf", url: "u" }]);
+  });
+
+  it("gives announcements no title and treats blank text as missing", () => {
+    expect(normalizeAnnouncement({ id: "a1", courseId: "c1", text: "  " })).toMatchObject({
+      kind: "announcement",
+      title: null,
+      text: null,
+      sourceUrl: null,
+    });
   });
 });

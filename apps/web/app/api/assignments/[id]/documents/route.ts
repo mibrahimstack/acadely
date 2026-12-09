@@ -10,6 +10,7 @@ import {
 } from "@acadely/database";
 import { assignmentDetail } from "@/features/app/assignment-views";
 import { aiEngine } from "@/lib/server/analysis";
+import { requestIndexing } from "@/lib/server/indexing";
 import { guardApi } from "@/lib/server/api";
 import { apiError } from "@/lib/server/api-error";
 import { ownAssignment } from "@/lib/server/assignment-route";
@@ -127,6 +128,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/assignments
     relatedEntityId: assignment._id,
     metadata: { fileType: parsed.kind, sizeBytes: bytes.byteLength, pages: parsed.pages.length },
   });
+  await requestIndexing(userId);
   const summary = assignmentDetail(assignment, { documents: [doc] }).attachments.find(
     (f) => f.id === doc._id.toHexString(),
   );

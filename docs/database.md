@@ -119,8 +119,13 @@ Indexes: `{ userId: 1, assignmentId: 1, status: 1 }`; `{ assignmentId: 1, planVe
 `userId`, `assignmentId?`, `courseId?`, `origin` (`classroom_attachment` \| `upload` \| `drive_picker`), `providerFileId?`, `fileName`, `fileType` (verified MIME type), `sizeBytes`, `sha256`, `storageLocation` (local disk/object-store key; never public), `extractedText`, `pages` (`[{ page, charStart, charEnd }]`), `processingStatus` (`pending` \| `processed` \| `unsupported` \| `inaccessible` \| `failed`), `processingError?`, `version`, `embeddedAt?`.
 Indexes: `{ userId: 1, assignmentId: 1 }`; `{ userId: 1, sha256: 1 }`.
 
-### ➕ documentChunks
-`userId`, `documentId`, `courseId`, `chunkIndex`, `text`, `charStart`, `charEnd`, `page?`, `section?`, `embeddingModel`, `vectorId`. This is the source of truth for rebuilding Qdrant.
+### ➕ coursePosts *(✅ P7)*
+Classroom course materials (`kind: "material"`) and announcements (`kind: "announcement"`) as returned by the API: `userId`, `connectedAccountId`, `courseId`, `provider`, `providerPostId`, `title` (materials only), `text` (description or announcement text, null when empty), `materials[]` (attachment references only; Drive files are not fetched), `sourceUrl`, `providerCreatedAt`, `providerUpdatedAt`, `contentHash`, `sourceStatus`, `lastSyncedAt`, `createdAt`, `updatedAt`. A post missing from a complete listing is marked `unavailable`, not deleted.
+Indexes: unique `{ userId, courseId, kind, providerPostId }`; `{ userId, courseId, sourceStatus }`.
+
+### ➕ documentChunks *(✅ P7: chunks any source, not only documents)*
+`userId`, `courseId?`, `assignmentId?`, `sourceType` (`assignment` \| `course_post` \| `document`), `sourceId`, `sourceHash`, `label`, `chunkIndex`, `text`, `charStart`, `charEnd` (offsets into the indexed source text; `text` is exactly that slice), `page?`, `embeddingModel`, `createdAt`. The Qdrant point id is derived from (`sourceType`, `sourceId`, `chunkIndex`), so these records are enough to rebuild the index. `sourceHash` and `embeddingModel` let the index job skip sources that haven't changed.
+Indexes: unique `{ sourceType, sourceId, chunkIndex }`; `{ userId, courseId }`. The Phase 1 index `document_chunk_unique` is dropped by `ensureDatabase`.
 
 ### notifications
 `userId`, `type`, `title`, `message`, `relatedEntityId`, `idempotencyKey`, `channels` (`[{ channel, status, sentAt }]`), `readAt`, `createdAt`.
@@ -138,9 +143,9 @@ Indexes: `{ userId: 1, status: 1 }`; `{ executionId: 1 }` unique (one request pe
 ### ➕ syncRuns *(✅ P3: `scope: "courses"`, `trigger: signin|student|schedule`)*
 `userId`, `connectedAccountId`, `provider`, `startedAt`, `finishedAt`, `status`, `counts` (`{ courses, created, updated, unavailable, unchanged }`), `errorCategory?`. TTL 90 days.
 
-### ➕ conversations / messages
-`conversations`: `userId`, `courseId?`, `assignmentId?`, `title`, `createdAt`.
-`messages`: `conversationId`, `userId`, `role`, `content`, `segments` (`[{ kind: "grounded" | "general" | "unverified", text, citations: [{ chunkId, documentId, page }] }]`), `feedback?`, `createdAt`.
+### ➕ conversations / messages *(✅ P7)*
+`conversations`: `userId`, `courseId?` (search scope), `title` (the first question, shortened), `createdAt`, `updatedAt`. Indexes `{ userId, createdAt: -1 }`, `{ userId, updatedAt: -1 }`.
+`messages`: `userId`, `conversationId`, `role` (`student` \| `assistant`), `text`, `status` (assistant only: `answered` \| `not_in_materials` \| `failed`), `segments` (`[{ text, citations: [{ sourceType, sourceId, chunkIndex, label, quote, charStart, charEnd, page, courseId, assignmentId }] }]`; only verified citations are stored), `error?` (category), `model`, `embeddingModel`, `promptVersion`, `durationMs`, `createdAt`. Index `{ conversationId, createdAt }`. At most 200 messages per conversation. Not built: `feedback`, general-knowledge segments.
 
 ### auditLogs
 `userId`, `action`, `actor` (`student` \| `agent` \| `system`), `relatedEntityId`, `timestamp`, `metadata` (never tokens, never email bodies).
@@ -162,6 +167,11 @@ erDiagram
   assignments ||--o{ agentTasks : "planned into"
   assignments ||--o{ documents : attaches
   documents ||--o{ documentChunks : "split into"
+  assignments ||--o{ documentChunks : "split into"
+  coursePosts ||--o{ documentChunks : "split into"
+  courses ||--o{ coursePosts : has
+  users ||--o{ conversations : has
+  conversations ||--o{ messages : contains
   assignments ||--o{ conflicts : "may have"
   users ||--o{ agentExecutions : runs
   agentExecutions ||--o{ approvalRequests : "may request"

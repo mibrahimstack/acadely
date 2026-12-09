@@ -8,6 +8,7 @@ import {
   latestSyncRun,
   listAssignments,
   listAudit,
+  listCoursePosts,
   listCourses,
   upsertGoogleAccount,
 } from "@acadely/database";
@@ -15,6 +16,8 @@ import {
   GoogleApiError,
   type ClassroomCourse,
   type ClassroomCourseWork,
+  type ClassroomAnnouncement,
+  type ClassroomCourseWorkMaterial,
   type ClassroomSubmission,
 } from "@acadely/google";
 import { decrypt, encrypt, generateKeyEntry, parseKeyring } from "@acadely/security";
@@ -29,6 +32,11 @@ const NOW = new Date("2026-12-01T10:00:00Z");
 const P = "https://www.googleapis.com/auth/";
 const COURSES_ONLY = [`${P}classroom.courses.readonly`];
 const WITH_COURSEWORK = [...COURSES_ONLY, `${P}classroom.student-submissions.me.readonly`]; // Google's alias, as seen live
+const WITH_POSTS = [
+  ...WITH_COURSEWORK,
+  `${P}classroom.courseworkmaterials.readonly`,
+  `${P}classroom.announcements.readonly`,
+];
 
 describe.skipIf(!enabled)("Classroom sync (real MongoDB, fake Google)", () => {
   let db: Db;
@@ -94,6 +102,13 @@ describe.skipIf(!enabled)("Classroom sync (real MongoDB, fake Google)", () => {
     c2: [],
   };
 
+  const materials: Record<string, ClassroomCourseWorkMaterial[]> = {
+    c1: [{ id: "m1", courseId: "c1", title: "Lab handout", description: "Bring a laptop." }],
+  };
+  const announcements: Record<string, ClassroomAnnouncement[]> = {
+    c2: [{ id: "a1", courseId: "c2", text: "Quiz moved to Friday." }],
+  };
+
   function deps(overrides: Partial<ClassroomSyncDeps> = {}): ClassroomSyncDeps {
     return {
       db,
@@ -107,6 +122,8 @@ describe.skipIf(!enabled)("Classroom sync (real MongoDB, fake Google)", () => {
       listCourses: vi.fn(async () => courses),
       listCourseWork: vi.fn(async (_t: string, cid: string) => courseWork[cid] ?? []),
       listMySubmissions: vi.fn(async (_t: string, cid: string) => submissions[cid] ?? []),
+      listCourseWorkMaterials: vi.fn(async (_t: string, cid: string) => materials[cid] ?? []),
+      listAnnouncements: vi.fn(async (_t: string, cid: string) => announcements[cid] ?? []),
       ...overrides,
     };
   }
@@ -189,6 +206,28 @@ describe.skipIf(!enabled)("Classroom sync (real MongoDB, fake Google)", () => {
     const r = await runClassroomSync({ userId, trigger: "signin" }, d);
     expect(r).toMatchObject({ status: "succeeded", counts: { courses: 2, assignmentsCreated: 0 } });
     expect(d.listCourseWork).not.toHaveBeenCalled();
+    expect(d.listCourseWorkMaterials).not.toHaveBeenCalled();
+    expect(d.listAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it("syncs course materials and announcements when granted, exactly as written", async () => {
+    const userId = await student({ scopes: WITH_POSTS });
+    const r = await runClassroomSync({ userId, trigger: "signin" }, deps());
+    expect(r).toMatchObject({ status: "succeeded", counts: { postsCreated: 2 } });
+    const stored = await listCoursePosts(db, oid(userId));
+    expect(stored.map((p) => [p.kind, p.title, p.text]).sort()).toEqual([
+      ["announcement", null, "Quiz moved to Friday."],
+      ["material", "Lab handout", "Bring a laptop."],
+    ]);
+    // Unchanged on the next run; a post missing from a complete listing is marked unavailable.
+    const again = await runClassroomSync(
+      { userId, trigger: "schedule" },
+      deps({ listAnnouncements: vi.fn(async () => []) }),
+    );
+    expect(again).toMatchObject({ counts: { postsCreated: 0, postsUpdated: 0, postsRemoved: 1 } });
+    const after = await listCoursePosts(db, oid(userId));
+    expect(after.find((p) => p.kind === "announcement")?.sourceStatus).toBe("unavailable");
+    expect(after.find((p) => p.kind === "material")?.sourceStatus).toBe("available");
   });
 
   it("marks a removed course's assignments as no longer available", async () => {

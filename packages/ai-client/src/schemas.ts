@@ -162,3 +162,71 @@ export const planRunResultSchema = z.object({
   prompt_version: z.string(),
 });
 export type PlanRunResult = z.infer<typeof planRunResultSchema>;
+
+// ---------------------------------------------------------------- retrieval (Phase 7)
+
+export const indexInfoSchema = z.object({ embedding_model: z.string().nullable() });
+export type IndexInfo = z.infer<typeof indexInfoSchema>;
+
+export type IndexSourceType = "assignment" | "course_post" | "document";
+
+export interface IndexSourceRequest {
+  user_id: string;
+  source_type: IndexSourceType;
+  source_id: string;
+  course_id: string | null;
+  assignment_id: string | null;
+  label: string;
+  text: string;
+  pages: { page: number; char_start: number; char_end: number }[];
+}
+
+export const indexSourceResultSchema = z.object({
+  embedding_model: z.string(),
+  chunks: z.array(
+    z.object({
+      index: z.number().int().min(0),
+      text: z.string(),
+      char_start: z.number().int().min(0),
+      char_end: z.number().int().min(0),
+      page: z.number().int().min(1).nullable(),
+    }),
+  ),
+});
+export type IndexSourceResult = z.infer<typeof indexSourceResultSchema>;
+
+export interface AnswerRequest {
+  user_id: string;
+  question: string;
+  course_id: string | null;
+  /** The student's local date (YYYY-MM-DD), so dated announcements aren't read as current. */
+  today?: string;
+}
+
+export const answerCitationSchema = z.object({
+  source_type: z.enum(["assignment", "course_post", "document"]),
+  source_id: z.string(),
+  chunk_index: z.number().int().min(0),
+  label: z.string(),
+  quote: z.string(),
+  char_start: z.number().int().min(0),
+  char_end: z.number().int().min(0),
+  page: z.number().int().min(1).nullable(),
+  course_id: z.string().nullable(),
+  assignment_id: z.string().nullable(),
+  score: z.number(),
+});
+export type AnswerCitation = z.infer<typeof answerCitationSchema>;
+
+export const answerResultSchema = z.object({
+  status: z.enum(["answered", "not_in_materials"]),
+  message: z.string(),
+  segments: z.array(z.object({ text: z.string(), citations: z.array(answerCitationSchema) })),
+  retrieved: z.number().int().min(0),
+  rejected_citations: z.number().int().min(0),
+  model: z.string().nullable(),
+  embedding_model: z.string(),
+  prompt_version: z.string(),
+  duration_ms: z.number().int().min(0),
+});
+export type AnswerResult = z.infer<typeof answerResultSchema>;

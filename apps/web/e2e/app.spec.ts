@@ -138,7 +138,7 @@ test.describe("signed in", () => {
 });
 
 test.describe("signed-in accessibility", () => {
-  for (const path of ["/app/dashboard", "/app/courses", "/app/settings"]) {
+  for (const path of ["/app/dashboard", "/app/courses", "/app/settings", "/app/assistant"]) {
     test(`${path} has no WCAG 2.1 A/AA violations`, async ({ page, context }) => {
       seeded.push(await seedStudent(context, { connected: true, courses: ["CS 301"] }));
       await page.goto(path);
@@ -419,5 +419,60 @@ test.describe("signed-in task plans (Phase 6)", () => {
       data: { decision: "approved" },
     });
     expect(approval.status()).toBe(404);
+  });
+});
+
+test.describe("signed-in assistant (Phase 7)", () => {
+  test("shows a cited answer with its quote and source link, and a refusal", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        conversation: true,
+      }),
+    );
+    await page.goto("/app/assistant");
+    await expect(page.getByRole("button", { name: "What does the assignment ask?" })).toBeVisible();
+    await expect(page.getByText("It starts with the quoted line.")).toBeVisible();
+    const source = page.getByRole("listitem").filter({ has: page.locator("blockquote") });
+    await expect(source.locator("blockquote")).toHaveCount(1);
+    await source.getByRole("link").click();
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    await page.goBack();
+    await expect(page.getByText("Not in your materials")).toBeVisible();
+  });
+
+  test("another student's conversation is 404 and a blank question is rejected", async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const owner = await seedStudent(context, {
+      connected: true,
+      courses: ["CS 301"],
+      assignments: true,
+      conversation: true,
+    });
+    seeded.push(owner);
+    const list = await page.request.get("/api/assistant/conversations");
+    const { conversations } = (await list.json()) as { conversations: { id: string }[] };
+    const id = conversations[0]?.id ?? "";
+
+    const other = await browser.newContext();
+    seeded.push(await seedStudent(other, { connected: true, courses: ["CS 301"] }));
+    const res = await other.request.get(`/api/assistant/conversations/${id}/messages`);
+    expect(res.status()).toBe(404);
+    await other.close();
+
+    const csrf = (await context.cookies()).find((c) => c.name === "acadely_csrf")?.value ?? "";
+    const blank = await page.request.post("/api/assistant/conversations", {
+      data: { question: "   " },
+      headers: { "x-acadely-csrf": csrf, origin: "http://localhost:3100" },
+    });
+    expect(blank.status()).toBe(400);
   });
 });

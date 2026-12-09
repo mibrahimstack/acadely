@@ -219,3 +219,38 @@
 - Analysis is still a single engine call, not a graph.
 - No cancel, no task text edits, no automatic planning after analysis.
 - Plan quality isn't evaluated beyond the deterministic checks. In the first manual run one task cited all 7 requirements (valid, but coarse).
+
+## 2026-12-09: Phase 7, RAG assistant
+**Done**
+- **Sync:** Classroom course materials and announcements are stored in a new `coursePosts` collection (title, text, attachment references, link); posts that disappear are marked unavailable.
+- **AI engine (`app/rag/`):**
+  - chunking with exact offsets (target 700, max 1,000 characters, so no evaluated model truncates);
+  - Ollama embeddings with each model's documented prompts;
+  - a Qdrant REST store (one collection per model; every query filtered by `user_id`);
+  - grounded answers (`answer-v2`): relevance floor, schema-constrained segments, a verbatim-quote check per citation, and the fixed refusal.
+  - Endpoints `/v1/index/info|source|delete` and `/v1/assistant/answer`.
+- **Worker:** an `index-sources` job on the `documents` queue, queued after every sync, upload and deletion. It indexes new and changed sources (content hash + embedding model), skips unchanged ones and removes passages of deleted ones. `documentChunks` now chunks any source type.
+- **Web:**
+  - conversation API (start, follow-up, list, delete; rate limit 20/min);
+  - an Assistant page with numbered citations, quoted sources linking to the assignment or Classroom post, and a "Not in your materials" card;
+  - a second citation check against the student's stored chunks;
+  - account deletion removes the student's vectors first.
+- **Evaluation:**
+  - retrieval recall@k and MRR for three embedding models;
+  - an end-to-end answer evaluation (answer correctness, refusals, citation resolution) on a synthetic labelled set.
+  - Results only from real runs: docs/testing.md.
+
+**Decisions**
+- **Embeddings through Ollama, not Sentence Transformers:** no PyTorch in the engine on an 8 GB laptop, and Ollama is already running. Model `embeddinggemma:300m`, chosen by the evaluation (best recall@1 and MRR; the trade-off is 693 MB loaded).
+- **Refusal by verification, not by a score threshold:** the evaluation showed answerable and unanswerable score ranges overlap for every model. The floor only drops clearly unrelated passages.
+- **No streaming:** a sentence is shown only after its quote is verified, so answers are returned whole (documented in the API reference).
+- **Each question answered on its own:** no conversation history in the prompt. This keeps the prompt small and stops instructions being carried across turns. Follow-ups that depend on earlier turns are a known limitation.
+- **Assistant not in the demo:** it needs real synced materials, and demo answers would be invented.
+- Engine and evaluation default to `127.0.0.1` for Ollama: `localhost` cost ~2 s per request on Windows (measured).
+
+**Verified**
+- Automated: 98 engine tests (including the store against a real Qdrant), worker/database/web integration suites against real MongoDB, and 3 assistant E2E tests (including axe).
+- **Answer evaluation** (granite4.2:3b + embeddinggemma:300m, answer-v2): 30/32 answerable questions answered citing the right passage, 2 refused, 0 wrong; 10/10 unanswerable questions refused; every citation resolves.
+- **Real data:** indexing the real account took one job: 230 sources, 249 passages, nothing unchanged on the first run. Questions about quizzes and late policy were answered from announcements with verified quotes (one invented quote was caught and dropped), and an off-topic question was refused in 0.2 s without calling the model.
+- **Found by the real run:** with `answer-v1` the model turned an October 2025 announcement's "tomorrow" into an upcoming quiz. `answer-v2` adds today's date (the student's time zone) and a rule about relative dates in dated posts; the stale items disappeared, but one sentence still repeated "in the coming week" from a two-month-old post. The date is shown with every citation; the limitation is documented.
+- **Also found:** the Assistant page loaded data outside `<Suspense>` (Next.js warning); fixed like the other pages.

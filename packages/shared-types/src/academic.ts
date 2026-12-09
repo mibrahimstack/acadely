@@ -258,3 +258,31 @@ export interface StudentProfile {
   email: string;
   timezone: string;
 }
+
+// ---------------------------------------------------------------- assistant (Phase 7)
+
+export interface AssistantCitation {
+  sourceType: "assignment" | "course_post" | "document";
+  label: string;
+  /** Verbatim text from the source. */
+  quote: string;
+  page: number | null;
+  /** Where the student can see the source: an assignment page or the Classroom post. */
+  href: string | null;
+}
+
+export interface AssistantMessage {
+  id: string;
+  role: "student" | "assistant";
+  text: string;
+  status: "answered" | "not_in_materials" | "failed" | null;
+  segments: { text: string; citations: AssistantCitation[] }[];
+  createdAt: string;
+}
+
+export interface AssistantConversation {
+  id: string;
+  title: string;
+  courseId: string | null;
+  updatedAt: string;
+}

@@ -3,6 +3,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   ListChecks,
+  MessageSquareText,
   Settings,
   type LucideIcon,
 } from "lucide-react";
@@ -17,7 +18,8 @@ export interface NavItem {
 export type WorkspaceSpace = "demo" | "app";
 
 /**
- * Only pages that exist are listed. Assistant and Activity join in Phases 7 and 6.
+ * Only pages that exist are listed. The assistant needs real synced materials, so it isn't in
+ * the demo space.
  */
 export const workspaceNav: Record<WorkspaceSpace, NavItem[]> = {
   demo: [
@@ -31,6 +33,7 @@ export const workspaceNav: Record<WorkspaceSpace, NavItem[]> = {
     { label: "Assignments", href: "/assignments", icon: ListChecks },
     { label: "Calendar", href: "/calendar", icon: CalendarDays },
     { label: "Courses", href: "/courses", icon: GraduationCap },
+    { label: "Assistant", href: "/assistant", icon: MessageSquareText },
     { label: "Settings", href: "/settings", icon: Settings },
   ],
 };

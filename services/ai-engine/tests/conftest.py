@@ -12,6 +12,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     # Environment variables win over .env, so a developer's configured model never leaks
     # into tests (and no test ever calls a real model).
     monkeypatch.setenv("AI_MODEL", "")
+    monkeypatch.setenv("EMBED_MODEL", "")
     from app.config import get_settings
 
     get_settings.cache_clear()

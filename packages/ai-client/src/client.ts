@@ -1,8 +1,16 @@
 import type { z } from "zod";
 import {
   analysisResultSchema,
+  answerResultSchema,
+  indexInfoSchema,
+  indexSourceResultSchema,
   parseResponseSchema,
   planRunResultSchema,
+  type AnswerRequest,
+  type AnswerResult,
+  type IndexInfo,
+  type IndexSourceRequest,
+  type IndexSourceResult,
   type AnalysisResult,
   type AnalyzeRequest,
   type ParseResponse,
@@ -35,6 +43,7 @@ export interface AiEngineClientOptions {
 /** Parsing is quick; analysis runs a local model on a CPU and can take minutes. */
 const PARSE_TIMEOUT_MS = 60_000;
 const ANALYZE_TIMEOUT_MS = 11 * 60_000; // engine's own model timeout is 10 minutes
+const INDEX_TIMEOUT_MS = 5 * 60_000; // a long upload is embedded in batches on a CPU
 
 async function errorFrom(res: Response): Promise<AiEngineError> {
   let code: string | undefined;
@@ -162,6 +171,53 @@ export function createAiEngineClient(opts: AiEngineClientOptions) {
         ANALYZE_TIMEOUT_MS,
       );
       return validated(planRunResultSchema, body);
+    },
+
+    /** The embedding model the engine indexes with (null: retrieval not configured). */
+    async indexInfo(): Promise<IndexInfo> {
+      const body = await call("/v1/index/info", { method: "GET" }, PARSE_TIMEOUT_MS);
+      return validated(indexInfoSchema, body);
+    },
+
+    /** Chunks, embeds and stores one source, replacing its earlier passages. */
+    async indexSource(req: IndexSourceRequest): Promise<IndexSourceResult> {
+      const body = await call(
+        "/v1/index/source",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(req),
+        },
+        INDEX_TIMEOUT_MS,
+      );
+      return validated(indexSourceResultSchema, body);
+    },
+
+    /** Removes one source's passages, or all of the user's when sourceId is null. */
+    async indexDelete(userId: string, sourceId: string | null): Promise<void> {
+      await call(
+        "/v1/index/delete",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ user_id: userId, source_id: sourceId }),
+        },
+        PARSE_TIMEOUT_MS,
+      );
+    },
+
+    /** A grounded answer from the student's own passages, or the "not in your materials" reply. */
+    async answer(req: AnswerRequest): Promise<AnswerResult> {
+      const body = await call(
+        "/v1/assistant/answer",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(req),
+        },
+        ANALYZE_TIMEOUT_MS,
+      );
+      return validated(answerResultSchema, body);
     },
   };
 }

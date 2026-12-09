@@ -64,8 +64,10 @@ services:
       MONGODB_URI: mongodb://mongo:27017
       # Ollama runs on the host (it needs the host's RAM and, if present, GPU).
       OLLAMA_URL: http://host.docker.internal:11434
+      QDRANT_URL: http://qdrant:6333
     depends_on:
       mongo: { condition: service_healthy }
+      qdrant: { condition: service_started }
     expose: ["8000"]
     healthcheck:
       test:
@@ -89,8 +91,10 @@ services:
     environment:
       MONGODB_URI: mongodb://mongo:27017
       OLLAMA_URL: http://host.docker.internal:11434
+      QDRANT_URL: http://qdrant:6333
     depends_on:
       mongo: { condition: service_healthy }
+      qdrant: { condition: service_started }
     ports: ["127.0.0.1:8000:8000"]
     # Source is mounted read-only; evaluation results are written back.
     volumes:

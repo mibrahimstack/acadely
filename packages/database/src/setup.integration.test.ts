@@ -29,6 +29,18 @@ describe.skipIf(!enabled)("ensureDatabase (real MongoDB)", () => {
     expect(second.created).toEqual([]);
   });
 
+  it("drops an index retired by a later phase, and only that one", async () => {
+    const chunks = db.collection("documentChunks");
+    await chunks.createIndex(
+      { documentId: 1, chunkIndex: 1 },
+      { unique: true, name: "document_chunk_unique" },
+    );
+    await ensureDatabase(db);
+    const names = (await chunks.listIndexes().toArray()).map((i) => String(i.name));
+    expect(names).not.toContain("document_chunk_unique");
+    expect(names).toEqual(expect.arrayContaining(["source_chunk_unique", "user_course"]));
+  });
+
   it("rejects a user-scoped document without userId", async () => {
     await expect(
       db.collection("assignments").insertOne({

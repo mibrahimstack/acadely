@@ -1,5 +1,7 @@
 import type {
+  ClassroomAnnouncement,
   ClassroomCourseWork,
+  ClassroomCourseWorkMaterial,
   ClassroomDate,
   ClassroomTimeOfDay,
   SubmissionState,
@@ -132,4 +134,46 @@ export function submissionStatus(
   if (state === "TURNED_IN") return "turned_in";
   if (state === "RETURNED") return "returned";
   return null;
+}
+
+/** Same shape as NormalizedCoursePost in @acadely/database (kept local: standalone package). */
+export interface NormalizedPostRecord {
+  kind: "material" | "announcement";
+  providerPostId: string;
+  title: string | null;
+  text: string | null;
+  materials: MaterialRef[];
+  sourceUrl: string | null;
+  providerCreatedAt: string | null;
+  providerUpdatedAt: string | null;
+}
+
+const textOrNull = (v: string | undefined) => (v && v.trim() ? v : null);
+
+/** Classroom "Material" post → course post. The description is kept exactly as written. */
+export function normalizeCourseWorkMaterial(m: ClassroomCourseWorkMaterial): NormalizedPostRecord {
+  return {
+    kind: "material",
+    providerPostId: m.id,
+    title: textOrNull(m.title),
+    text: textOrNull(m.description),
+    materials: (m.materials ?? []).map(materialRef),
+    sourceUrl: m.alternateLink ?? null,
+    providerCreatedAt: m.creationTime ?? null,
+    providerUpdatedAt: m.updateTime ?? null,
+  };
+}
+
+/** Announcement → course post. Announcements have no title in the Classroom API. */
+export function normalizeAnnouncement(a: ClassroomAnnouncement): NormalizedPostRecord {
+  return {
+    kind: "announcement",
+    providerPostId: a.id,
+    title: null,
+    text: textOrNull(a.text),
+    materials: (a.materials ?? []).map(materialRef),
+    sourceUrl: a.alternateLink ?? null,
+    providerCreatedAt: a.creationTime ?? null,
+    providerUpdatedAt: a.updateTime ?? null,
+  };
 }

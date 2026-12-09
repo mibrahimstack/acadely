@@ -56,6 +56,34 @@ export interface ClassroomCourseWork {
   [key: string]: unknown;
 }
 
+/** courseWorkMaterials resource (Classroom "Material" posts: readings, slides, links). */
+export interface ClassroomCourseWorkMaterial {
+  id: string;
+  courseId: string;
+  title: string;
+  description?: string;
+  materials?: unknown[];
+  state?: "PUBLISHED" | "DRAFT" | "DELETED";
+  alternateLink?: string;
+  creationTime?: string;
+  updateTime?: string;
+  topicId?: string;
+  [key: string]: unknown;
+}
+
+/** announcements resource (instructor posts to the class stream). */
+export interface ClassroomAnnouncement {
+  id: string;
+  courseId: string;
+  text?: string;
+  materials?: unknown[];
+  state?: "PUBLISHED" | "DRAFT" | "DELETED";
+  alternateLink?: string;
+  creationTime?: string;
+  updateTime?: string;
+  [key: string]: unknown;
+}
+
 export type SubmissionState = "NEW" | "CREATED" | "TURNED_IN" | "RETURNED" | "RECLAIMED_BY_STUDENT";
 
 /** studentSubmissions resource (fields Acadely uses; the rest stays in the raw payload). */
@@ -100,6 +128,24 @@ export class ClassroomClient {
       `/courses/${encodeURIComponent(courseId)}/courseWork`,
       new URLSearchParams(),
       "courseWork",
+    );
+  }
+
+  /** Published course materials of one course (students only see PUBLISHED). */
+  listCourseWorkMaterials(courseId: string): Promise<ClassroomCourseWorkMaterial[]> {
+    return this.listAll<ClassroomCourseWorkMaterial>(
+      `/courses/${encodeURIComponent(courseId)}/courseWorkMaterials`,
+      new URLSearchParams(),
+      "courseWorkMaterial",
+    );
+  }
+
+  /** Published announcements of one course (students only see PUBLISHED). */
+  listAnnouncements(courseId: string): Promise<ClassroomAnnouncement[]> {
+    return this.listAll<ClassroomAnnouncement>(
+      `/courses/${encodeURIComponent(courseId)}/announcements`,
+      new URLSearchParams(),
+      "announcements",
     );
   }
 

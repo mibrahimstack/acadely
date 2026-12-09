@@ -66,12 +66,14 @@ jobs:
       - run: uv run python -m ruff check .
       - run: uv run python -m ruff format --check .
       - run: uv run python -m mypy app tests evaluation
-      # MongoDB for the checkpoint tests (kill a planning run, resume it from MongoDB).
-      - run: cp .env.example .env && docker compose up -d --wait mongo
+      # MongoDB for the checkpoint tests (kill a planning run, resume it from MongoDB) and
+      # Qdrant for the vector store tests.
+      - run: cp .env.example .env && docker compose up -d --wait mongo qdrant
         working-directory: .
       - run: uv run python -m pytest
         env:
           MONGODB_TEST_URI: mongodb://localhost:27017
+          QDRANT_TEST_URL: http://localhost:6333
 
   integration:
     # Starts the real data stores and checks that the services connect to them.

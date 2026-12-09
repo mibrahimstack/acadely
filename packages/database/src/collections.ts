@@ -11,6 +11,8 @@ export interface CollectionSpec {
   userScoped: boolean;
   required: readonly string[];
   indexes: readonly IndexDescription[];
+  /** Index names from earlier phases that setup drops if they still exist. */
+  retiredIndexes?: readonly string[];
 }
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -147,14 +149,34 @@ export const collections = {
       { key: { userId: 1, sha256: 1 }, name: "user_sha256" },
     ],
   }),
+  coursePosts: spec({
+    name: "coursePosts",
+    userScoped: true,
+    required: ["userId", "courseId", "kind", "providerPostId", "contentHash", "sourceStatus"],
+    indexes: [
+      {
+        key: { userId: 1, courseId: 1, kind: 1, providerPostId: 1 },
+        unique: true,
+        name: "user_course_post_unique",
+      },
+      { key: { userId: 1, courseId: 1, sourceStatus: 1 }, name: "user_course_status" },
+    ],
+  }),
+  // Searchable passages of any stored source (assignment, course post, uploaded file).
   documentChunks: spec({
     name: "documentChunks",
     userScoped: true,
-    required: ["userId", "documentId", "chunkIndex", "text"],
+    required: ["userId", "sourceType", "sourceId", "sourceHash", "chunkIndex", "text"],
     indexes: [
-      { key: { documentId: 1, chunkIndex: 1 }, unique: true, name: "document_chunk_unique" },
+      {
+        key: { sourceType: 1, sourceId: 1, chunkIndex: 1 },
+        unique: true,
+        name: "source_chunk_unique",
+      },
       { key: { userId: 1, courseId: 1 }, name: "user_course" },
     ],
+    // Phase 1 keyed chunks by documentId; Phase 7 chunks any source type.
+    retiredIndexes: ["document_chunk_unique"],
   }),
   notifications: spec({
     name: "notifications",
@@ -205,7 +227,10 @@ export const collections = {
     name: "conversations",
     userScoped: true,
     required: ["userId", "createdAt"],
-    indexes: [{ key: { userId: 1, createdAt: -1 }, name: "user_created" }],
+    indexes: [
+      { key: { userId: 1, createdAt: -1 }, name: "user_created" },
+      { key: { userId: 1, updatedAt: -1 }, name: "user_updated" },
+    ],
   }),
   messages: spec({
     name: "messages",

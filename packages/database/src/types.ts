@@ -99,6 +99,61 @@ export interface CourseDoc {
   createdAt: Date;
 }
 
+/**
+ * A course post the student can see in Classroom: a "Material" (readings, slides, links) or an
+ * announcement. Text is stored exactly as Classroom returns it; attached files are listed, not
+ * read (no Drive access), like assignment attachments.
+ */
+export interface CoursePostDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  connectedAccountId: ObjectId;
+  courseId: ObjectId;
+  provider: "google_classroom";
+  kind: "material" | "announcement";
+  providerPostId: string;
+  /** Materials have a title; announcements don't. */
+  title: string | null;
+  /** Material description or announcement text; null when empty. */
+  text: string | null;
+  materials: { kind: string; id: string | null; title: string | null; url: string | null }[];
+  sourceUrl: string | null;
+  providerCreatedAt: string | null;
+  providerUpdatedAt: string | null;
+  contentHash: string;
+  sourceStatus: "available" | "unavailable";
+  lastSyncedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Text the assistant can search. Each kind maps to one stored record. */
+export type ChunkSourceType = "assignment" | "course_post" | "document";
+
+/**
+ * One searchable passage of a stored source, with offsets into that source's text so a citation
+ * can be shown in place. Rebuilt whenever the source's text changes (`sourceHash`). The vector
+ * lives in Qdrant under the chunk's id; this record is the source of truth for rebuilding it.
+ */
+export interface SourceChunkDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  courseId: ObjectId | null;
+  assignmentId: ObjectId | null;
+  sourceType: ChunkSourceType;
+  sourceId: ObjectId;
+  sourceHash: string;
+  /** Shown with citations, e.g. "Announcement, 3 Dec" or "rubric.pdf". */
+  label: string;
+  chunkIndex: number;
+  text: string;
+  charStart: number;
+  charEnd: number;
+  page: number | null;
+  embeddingModel: string;
+  createdAt: Date;
+}
+
 /** "partial": the run finished but some courses couldn't be read (see courseErrors). */
 export type SyncStatus = "running" | "succeeded" | "partial" | "failed";
 
@@ -433,4 +488,48 @@ export interface ApprovalRequestDoc {
   status: ApprovalStatus;
   createdAt: Date;
   decidedAt: Date | null;
+}
+
+// ---------------------------------------------------------------- assistant (Phase 7)
+
+export interface ConversationDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  /** Questions are searched within this course when set; across all courses otherwise. */
+  courseId: ObjectId | null;
+  /** The first question, shortened. */
+  title: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A citation as verified by the AI engine: the quote occurs at these offsets of the source. */
+export interface StoredCitation {
+  sourceType: ChunkSourceType;
+  sourceId: ObjectId;
+  chunkIndex: number;
+  label: string;
+  quote: string;
+  charStart: number;
+  charEnd: number;
+  page: number | null;
+  courseId: ObjectId | null;
+  assignmentId: ObjectId | null;
+}
+
+export interface MessageDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  conversationId: ObjectId;
+  role: "student" | "assistant";
+  text: string;
+  /** Assistant only. "failed": the engine couldn't answer (category in `error`). */
+  status: "answered" | "not_in_materials" | "failed" | null;
+  segments: { text: string; citations: StoredCitation[] }[];
+  error: string | null;
+  model: string | null;
+  embeddingModel: string | null;
+  promptVersion: string | null;
+  durationMs: number | null;
+  createdAt: Date;
 }

@@ -52,6 +52,14 @@ Status: Phase 6. This file grows with each phase. The analysis evaluation datase
 | validation: agent | `packages/validation/src/agent.test.ts` | Task status and approval decision bodies are strict |
 | E2E: plans | `apps/web/e2e/app.spec.ts` (Phase 6) | A stored plan shows tasks with the requirements they cover and no estimates; a ticked task survives reload; the approval card blocks a second run and "Keep current plan" records the decision; a different second decision is 409; planning without an analysis is disabled and answers 409; another student's task and approval are 404 |
 | E2E: analysis | `apps/web/e2e/app.spec.ts` (Phase 5) | A stored analysis shows only verified requirements, each with its quote highlighted; rejected proposals aren't shown; Analyze queues one run and a second request reuses it |
+| ai-engine: chunking | `tests/test_chunking.py` | Every chunk is an exact slice of its source; paragraphs grouped to ~700 characters and never over 1,000; long paragraphs split at sentence ends, unpunctuated text at whitespace; pages mapped; blank text has no chunks |
+| ai-engine: embeddings | `tests/test_embeddings.py` | Each model's documented query/document prompts are added (nomic, embeddinggemma, none for all-minilm or unknown models); batches of 32; missing model and unreachable Ollama map to their errors |
+| ai-engine: vector store | `tests/test_vector_store.py` | Against **real Qdrant** (`QDRANT_TEST_URL`; skipped otherwise): a search never returns another student's passages; re-indexing replaces a source's points; course filter; deletion; stable ids |
+| ai-engine: answers | `tests/test_answer.py` | With a scripted model: a verified quote maps to exact source offsets; invented quotes and unknown passage numbers are dropped; only unsupported segments are removed; "not answerable" and passages under the floor give the refusal (the latter without calling the model); passages can't close their delimiter; today's date in the prompt; HTTP: token required, embedding model required, index returns chunks with offsets |
+| ai-engine: retrieval evaluation | `tests/test_retrieval_evaluation.py` | Every gold quote occurs once; page spans cover the document; every answer lies in some passage; hits are by location, not wording; recall and MRR arithmetic |
+| worker: indexing (integration) | `apps/worker/src/processors/index-sources.integration.test.ts` | Real MongoDB, scripted engine: assignments, posts with text and processed uploads are indexed with labels and pages; unchanged sources skipped; a changed one re-indexed; a new embedding model re-indexes all; deleted or unavailable sources lose their passages; nothing happens without an embedding model |
+| database: assistant (integration) | `packages/database/src/assistant.integration.test.ts` | Conversations are private and ordered by last message; titles shortened; deleting a conversation deletes its messages; chunks are replaced on re-index and only found by their owner |
+| E2E: assistant | `apps/web/e2e/app.spec.ts` (Phase 7) | A stored answer shows its sentence, one quoted source linking to the assignment, and the refusal card; another student's conversation is 404; a blank question is 400; `/app/assistant` passes axe. The model isn't called (answers are seeded), so the suite doesn't depend on Ollama. |
 
 ## Manual verification with Docker (2026-11-30, Docker Desktop 29.9.3 / WSL 2)
 - `docker compose up -d`: MongoDB and Redis healthy, Qdrant 1.20.2 answering. Redis `maxmemory-policy` is `noeviction`.
@@ -161,6 +169,44 @@ Run on this development machine: Intel x64 CPU (model recorded in the results fi
 **End to end on real assignments (2026-12-07).** Not part of the metrics above, and the briefs aren't committed (they're a real student's coursework):
 - A 2,675-character brief whose deliverables are a bulleted list: first 1 requirement, because the model joined the list into one quote that the validator rightly rejected. After the list-splitting change (see the implementation log), 7 verified, 0 rejected, each matching a listed deliverable. 154 s.
 - A short brief with two Drive attachments that Acadely can't read, plus an uploaded text file: the uploaded file's two lines were quoted with the file as their source, and the unread attachments were reported. Removing the file marked the analysis out of date, and the next analysis left only the description's 4 requirements.
+
+## Retrieval evaluation (Phase 7, 2026-12-09)
+**Dataset:** `services/ai-engine/evaluation/retrieval/corpus.json` and `questions.json`. These are synthetic: five invented courses with 16 sources (an uploaded syllabus with two pages, assignment instructions, announcements and material descriptions) and 42 questions. 32 questions are answerable, each with the source and a verbatim quote locating the answer; they are worded differently from the text on purpose. 10 are plausible but not answered anywhere. No real course data.
+
+**Retrieval** (`python -m evaluation.retrieval.run --model <tag>`): the 20 passages are ranked for every question across **all** courses, which is harder than the app, where a course-scoped conversation filters by course. A passage is a hit when it comes from the question's source and overlaps the gold quote. Same chunking for all models (target 700, max 1,000 characters). Results are in `evaluation/retrieval/results/<model>.json`.
+
+| | **embeddinggemma:300m** (chosen) | nomic-embed-text | all-minilm |
+|---|---|---|---|
+| recall@1 | **0.844** | 0.812 | 0.812 |
+| recall@3 | 1.0 | 1.0 | 0.969 |
+| recall@5 | 1.0 | 1.0 | 0.969 |
+| MRR | **0.922** | 0.896 | 0.887 |
+| Lowest score of a correct passage | 0.351 | 0.607 | 0.150 |
+| Highest top score of an unanswerable question | 0.573 | 0.726 | 0.530 |
+| Dimensions / memory when loaded | 768 / 693 MB | 768 / 389 MB | 384 / 49 MB |
+| Indexing 20 passages / per query | 5.0 s / 0.06 s | 4.5 s / 0.06 s | 0.8 s / 0.02 s |
+
+**Why embeddinggemma:300m:** the best first-rank recall and MRR, and every answer in the top 3. All three are fast enough; the cost is memory. `all-minilm` missed one question entirely (rank 15). With 32 questions the differences are one or two questions, so the choice is a tilt, not a proof; `EMBED_MODEL` changes it.
+
+**What the scores say about thresholds:** for every model the scores of correct passages and of unanswerable questions' best passages **overlap**, so no similarity threshold separates "answerable" from "not". The engine's relevance floor (`MIN_SCORE` in `app/rag/answer.py`) sits a little under the lowest correct score and only drops clearly unrelated passages. Refusal relies on the quote check.
+
+**Found by measuring:** on Windows `http://localhost:11434` cost about 2 s per Ollama request (IPv6 tried first): 2.06 s vs 0.015 s for `127.0.0.1`. The evaluation runners, `.env.example` and the engine default now use `127.0.0.1`.
+
+**Answers end to end** (`python -m evaluation.retrieval.answers --embed embeddinggemma:300m --model granite4.2:3b`): the corpus is indexed into the real Qdrant under a throwaway user (deleted afterwards), and each question is asked within its course, as in the app, through the full path: embedding, search, floor, model, quote check. Fixed "today" for comparability. Results in `evaluation/retrieval/results/answers_granite4.2_3b.json`.
+
+| | answer-v1 | **answer-v2** (shipped) |
+|---|---|---|
+| Answerable: answered **and** citing the gold passage | 29/32 | **30/32** |
+| Answerable: refused instead | 3 | 2 |
+| Answerable: answered with the wrong passage | 0 | 0 |
+| Unanswerable: refused with "not in your materials" | 10/10 | 10/10 |
+| Every citation equals the source text at its offsets | yes | yes |
+| Invented quotes caught and dropped | 1 | 0 |
+| Time per question (median; answered / refused) | | 35 s / 6 s |
+
+The acceptance criteria hold on this set: unanswerable questions are refused, and every citation resolves to a real chunk. The two misses (q19 and q28) are refusals, which are the safe failure. The answer-v1 column is the first run of the same set, before the date rule was added (the file was overwritten by the v2 run, so only the summary is kept here). With 42 questions, the difference between v1 and v2 is one question.
+
+**On the real account (not committed; it's a real student's data):** 230 sources were indexed into 249 passages. Two course questions were answered from announcements with verified quotes; an off-topic question was refused in 0.2 s without calling the model. With answer-v1 the model reported an October 2025 announcement's "tomorrow" as an upcoming quiz; answer-v2 dropped those, but one sentence still repeated "in the coming week" from an old post. Every citation shows the post date, and this limitation is listed in the README.
 
 ## Conventions
 - Tests never contain real credentials. Placeholder tokens are obviously fake (`ci-placeholder-token-not-a-secret-…`).

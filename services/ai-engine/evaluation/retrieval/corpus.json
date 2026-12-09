@@ -1,0 +1,129 @@
+{
+  "description": "Synthetic course content for the retrieval evaluation. Five invented courses; no real student, course or instructor data. Sources mirror what Acadely stores: assignment instructions, announcements, material descriptions and an uploaded syllabus with pages.",
+  "sources": [
+    {
+      "id": "os-syllabus",
+      "type": "document",
+      "course": "os",
+      "label": "os-syllabus.pdf",
+      "pages": [
+        {
+          "page": 1,
+          "char_start": 0,
+          "char_end": 1301
+        },
+        {
+          "page": 2,
+          "char_start": 1301,
+          "char_end": 2566
+        }
+      ],
+      "text": "CS 330 Operating Systems: Course Syllabus\n\nThis course covers processes and threads, CPU scheduling, synchronization, memory management, file systems and an introduction to virtualization. Lectures are on Tuesdays and Thursdays. Lab sessions run on Fridays in the systems lab, where you will work on a teaching kernel written in C.\n\nPrerequisites: Data Structures and Computer Organization. You should be comfortable reading C code, using pointers and debugging with gdb before the first lab.\n\nGrading: four programming projects make up 40% of the grade, the midterm exam 20%, the final exam 30%, and weekly lab check-offs 10%. Lab check-offs are pass or fail and are signed off by a teaching assistant during the Friday session.\n\nLate policy: each student has five slip days for the whole semester. A project submitted late uses one slip day per started 24 hours. Once your slip days are used up, late projects lose 15% per day and are not accepted more than three days after the deadline. Slip days cannot be used for exams or lab check-offs.\n\nCollaboration: you may discuss ideas with classmates, but every line of code you submit must be written by you or your project partner. Sharing code with another team, even partially, is a violation of the academic integrity policy and will be reported.\n\nExams: the midterm is held in week 8 during the Thursday lecture slot. The final exam is cumulative and is scheduled by the registrar. You may bring one handwritten double-sided sheet of notes to each exam; no calculators or electronic devices are allowed.\n\nProject teams: projects 2, 3 and 4 are done in pairs. You choose your partner by the end of week 3 using the form on the course page; students without a partner will be matched by the instructor. Project 1 is individual.\n\nProject 1 asks you to write a Unix shell that supports pipes, input and output redirection and background jobs. Project 2 is a user-level thread library with a round-robin scheduler. Project 3 adds virtual memory with demand paging to the teaching kernel. Project 4 is a small journaling file system that survives a crash during a write.\n\nOffice hours: the instructor holds office hours on Mondays from 2 to 4 pm in room 214 of the engineering building. Teaching assistants hold hours in the systems lab on Wednesday evenings. Questions about grades must be raised within one week of the grade being released.\n\nAccessibility: students who need exam accommodations should contact the disability services office in the first two weeks of the semester so arrangements can be made in time."
+    },
+    {
+      "id": "os-p2",
+      "type": "assignment",
+      "course": "os",
+      "label": "Project 2: User-level threads",
+      "text": "Project 2: User-level threads\n\nImplement a user-level thread library in C that provides thread_create, thread_yield, thread_join and thread_exit. Threads are scheduled round robin with a time slice of 10 milliseconds, using a timer signal to preempt the running thread.\n\nYour library must also provide a mutex and a condition variable built on top of your scheduler. Do not use the pthread library anywhere in your submission; the autograder rejects any binary linked against it.\n\nSubmit a single tar.gz archive containing your source code, a Makefile whose default target builds libthreads.a, and a README of at most two pages explaining your design and any known bugs.\n\nThe autograder runs 30 tests. Twenty are visible to you; ten hidden tests check behaviour under heavy preemption. Passing all visible tests is worth 70% of the project grade; hidden tests are worth 20%; the README is worth 10%."
+    },
+    {
+      "id": "os-ann-1",
+      "type": "course_post",
+      "course": "os",
+      "label": "Announcement",
+      "text": "Reminder: the lab on Friday 14 November is cancelled because of the campus open day. Lab check-off 9 will instead be accepted during the Wednesday evening TA hours that week. Nothing else about the schedule changes."
+    },
+    {
+      "id": "os-ann-2",
+      "type": "course_post",
+      "course": "os",
+      "label": "Announcement",
+      "text": "Several of you asked about the midterm. It covers everything up to and including memory management (lectures 1 to 14). File systems will not be on the midterm. Past midterms from the last two years are posted under Materials."
+    },
+    {
+      "id": "os-mat-1",
+      "type": "course_post",
+      "course": "os",
+      "label": "Material: Debugging with gdb",
+      "text": "Debugging with gdb\n\nThis handout walks through setting breakpoints, stepping through code and inspecting the stack of a crashed process. Read it before lab 2; the lab assumes you can print a backtrace and examine local variables in each frame."
+    },
+    {
+      "id": "db-p1",
+      "type": "assignment",
+      "course": "db",
+      "label": "Assignment 1: Schema design",
+      "text": "Assignment 1: Schema design for a library system\n\nDesign a relational schema for a university library that tracks books, copies, members and loans. A book can have several physical copies, and a member may borrow at most six copies at a time.\n\nDeliverables: an entity-relationship diagram, the SQL DDL for every table including primary and foreign keys, and a one-page justification of your normalization choices. Your schema must be in third normal form; explain any table you deliberately leave in a lower normal form.\n\nSubmit a single PDF for the diagram and justification, and a separate .sql file for the DDL. Your DDL must run without errors on PostgreSQL 16. Work individually on this assignment."
+    },
+    {
+      "id": "db-p3",
+      "type": "assignment",
+      "course": "db",
+      "label": "Assignment 3: Query optimization",
+      "text": "Assignment 3: Query optimization\n\nUsing the provided sales dataset, write SQL queries for the ten questions in the attached sheet. For queries 6 to 10, run EXPLAIN ANALYZE before and after adding indexes, and report the execution time of each plan.\n\nIn your report, explain why the planner chose a sequential scan or an index scan in each case. At least two of your indexes must be composite indexes; justify the column order you chose.\n\nThis assignment may be done in groups of up to three students. Each group submits one report and one SQL file, with all member names on the first page."
+    },
+    {
+      "id": "db-ann-1",
+      "type": "course_post",
+      "course": "db",
+      "label": "Announcement",
+      "text": "The deadline for Assignment 3 has moved from Monday to Wednesday 3 December at 11:59 pm, because the database server was down over the weekend. The server is back up. No further extensions will be given."
+    },
+    {
+      "id": "db-ann-2",
+      "type": "course_post",
+      "course": "db",
+      "label": "Announcement",
+      "text": "Quiz 2 next Tuesday covers normalization and functional dependencies only. It is closed book and takes 20 minutes at the start of the lecture. Bring a pen; answers in pencil will not be regraded."
+    },
+    {
+      "id": "eng-essay",
+      "type": "assignment",
+      "course": "eng",
+      "label": "Technical report",
+      "text": "Technical report\n\nWrite a technical report of 2,500 to 3,000 words that evaluates an existing piece of software or hardware used in your discipline and recommends an improvement. The word count excludes the title page, references and appendices.\n\nYour report must include an executive summary of no more than 200 words, a methods section that explains how you evaluated the product, and at least eight references, of which at least five are peer-reviewed. Use IEEE citation style throughout.\n\nYou must submit a one-page proposal by the end of week 5 and receive approval from your tutor before writing the full report. Reports submitted without an approved proposal will not be graded.\n\nFormatting: 11-point font, 1.5 line spacing, numbered headings and numbered figures with captions. Submit the report as a Word document so that tracked-change feedback can be returned to you."
+    },
+    {
+      "id": "eng-ann-1",
+      "type": "course_post",
+      "course": "eng",
+      "label": "Announcement",
+      "text": "Peer review of the report drafts will happen in the tutorial in week 9. Bring two printed copies of your draft. Students who do not take part in peer review lose 5% of the report grade."
+    },
+    {
+      "id": "eng-mat-1",
+      "type": "course_post",
+      "course": "eng",
+      "label": "Material: IEEE referencing guide",
+      "text": "IEEE referencing guide\n\nIn IEEE style, sources are numbered in the order they are first cited, and the number appears in square brackets in the text, for example [3]. The reference list at the end is ordered by number, not alphabetically. This guide shows the format for journal articles, conference papers, books and web pages."
+    },
+    {
+      "id": "math-hw7",
+      "type": "assignment",
+      "course": "math",
+      "label": "Homework 7: Series",
+      "text": "Homework 7: Series\n\nComplete problems 3, 7, 12, 18 and 25 from section 11.4 and problems 2, 9 and 14 from section 11.5. For each series, state which convergence test you used and why its conditions are satisfied.\n\nShow all of your working. Answers without working receive no credit, even if they are correct. Scan your handwritten solutions into a single PDF, in problem order, and upload it to the course page.\n\nYou may use a calculator for arithmetic but not a computer algebra system. Graphing software may not be used to justify convergence."
+    },
+    {
+      "id": "math-ann-1",
+      "type": "course_post",
+      "course": "math",
+      "label": "Announcement",
+      "text": "Office hours this week move from Thursday to Friday 10 to 11 am because of the department meeting. The tutoring centre in the library is also open every weekday afternoon for calculus help."
+    },
+    {
+      "id": "se-brief",
+      "type": "assignment",
+      "course": "se",
+      "label": "Capstone project brief",
+      "text": "Capstone project brief\n\nIn teams of four or five, you will build a web application for a real client chosen from the list on the course page. Each team appoints a scrum master who rotates every sprint. The project runs in four two-week sprints.\n\nAt the end of every sprint, your team gives a ten-minute demo to the client and submits a sprint report with the burndown chart, the completed user stories and a retrospective.\n\nYour repository must have continuous integration that runs the test suite on every pull request. Code coverage below 70% at the final submission costs 10% of the project grade.\n\nIndividual contribution is assessed through peer evaluation at the end of the project and through your commit history. A student whose contribution is judged insufficient can receive a lower grade than the rest of the team.\n\nFinal deliverables: the deployed application, the source repository, a user manual and a 20-minute final presentation to the client and the teaching staff in week 15."
+    },
+    {
+      "id": "se-ann-1",
+      "type": "course_post",
+      "course": "se",
+      "label": "Announcement",
+      "text": "Team formation closes this Friday. If you have not joined a team by then, you will be placed in one by the teaching staff. Client preferences are submitted by each team as a ranked list of three clients."
+    }
+  ]
+}

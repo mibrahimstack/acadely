@@ -2,7 +2,9 @@ import {
   closeMongo,
   completeAnalysisRun,
   completeExecution,
+  addMessage,
   createAnalysisRun,
+  createConversation,
   createPlanExecution,
   createSession,
   deleteUserData,
@@ -51,6 +53,8 @@ export async function seedStudent(
     analysis?: boolean;
     /** A stored plan for the analyzed assignment; "approval": plus a run awaiting approval. */
     plan?: "stored" | "approval";
+    /** A stored assistant conversation: one cited answer and one refusal (no engine call). */
+    conversation?: boolean;
   } = {},
 ): Promise<SeededStudent> {
   const d = await db();
@@ -97,6 +101,7 @@ export async function seedStudent(
       if (opts.assignments) await seedAssignments(d, user._id, accountId);
       if (opts.assignments && opts.analysis) await seedAnalysis(d, user._id);
       if (opts.assignments && opts.analysis && opts.plan) await seedPlan(d, user._id, opts.plan);
+      if (opts.assignments && opts.conversation) await seedConversation(d, user._id);
     }
   }
   const { token, expiresAt } = await createSession(d, user._id, "playwright");
@@ -300,5 +305,73 @@ async function seedPlan(
     done: 1,
     total: 2,
     newTasks: 3,
+  });
+}
+
+/**
+ * A conversation as the assistant would store it: the quote is the exact text of the seeded
+ * assignment at the cited offsets, and the second answer is the fixed refusal.
+ */
+async function seedConversation(d: Awaited<ReturnType<typeof db>>, userId: ObjectId) {
+  const [assignment] = await listAssignments(d, userId);
+  if (!assignment) throw new Error("seed assignments first");
+  // The indexed assignment text starts with its title.
+  const quote = assignment.title.slice(0, 20);
+  const conversation = await createConversation(d, userId, null, "What does the assignment ask?");
+  const base = { userId, conversationId: conversation._id, error: null, durationMs: 1000 };
+  const meta = { model: "test", embeddingModel: "test", promptVersion: "answer-v2" };
+  await addMessage(d, {
+    ...base,
+    role: "student",
+    text: "What does the assignment ask?",
+    status: null,
+    segments: [],
+    model: null,
+    embeddingModel: null,
+    promptVersion: null,
+  });
+  await addMessage(d, {
+    ...base,
+    ...meta,
+    role: "assistant",
+    text: "It starts with the quoted line.",
+    status: "answered",
+    segments: [
+      {
+        text: "It starts with the quoted line.",
+        citations: [
+          {
+            sourceType: "assignment",
+            sourceId: assignment._id,
+            chunkIndex: 0,
+            label: assignment.title,
+            quote,
+            charStart: 0,
+            charEnd: quote.length,
+            page: null,
+            courseId: assignment.courseId,
+            assignmentId: assignment._id,
+          },
+        ],
+      },
+    ],
+  });
+  await addMessage(d, {
+    ...base,
+    role: "student",
+    text: "Who grades it?",
+    status: null,
+    segments: [],
+    model: null,
+    embeddingModel: null,
+    promptVersion: null,
+  });
+  await addMessage(d, {
+    ...base,
+    ...meta,
+    role: "assistant",
+    text: "I couldn't find this in your materials. Check the course page or ask your instructor.",
+    status: "not_in_materials",
+    segments: [],
   });
 }

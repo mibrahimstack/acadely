@@ -13,7 +13,11 @@ const ACCEPTED_JOBS: string[] = [syncJobNames.classroom, syncJobNames.legacyCour
  * Consumes the `sync` queue. Returns null (and logs why) when Google sign-in isn't
  * configured: jobs then wait in the queue instead of failing.
  */
-export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<ClassroomSyncJob> | null {
+export function startSyncWorker(
+  env: WorkerEnv,
+  log: Logger,
+  onSynced: (userId: string) => Promise<void>,
+): Worker<ClassroomSyncJob> | null {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.TOKEN_ENCRYPTION_KEYS) {
     log.warn(
       "sync worker not started: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEYS are required",
@@ -39,6 +43,8 @@ export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<ClassroomSy
       listCourses: (at) => classroom(at).listCourses(),
       listCourseWork: (at, courseId) => classroom(at).listCourseWork(courseId),
       listMySubmissions: (at, courseId) => classroom(at).listMySubmissions(courseId),
+      listCourseWorkMaterials: (at, courseId) => classroom(at).listCourseWorkMaterials(courseId),
+      listAnnouncements: (at, courseId) => classroom(at).listAnnouncements(courseId),
     });
     // Log ids, counts and categories only, never tokens or course content.
     log.info(
@@ -58,6 +64,12 @@ export function startSyncWorker(env: WorkerEnv, log: Logger): Worker<ClassroomSy
     // Temporary failures are retried by BullMQ (attempts/backoff set by the producer).
     if (outcome.status === "failed_retryable")
       throw new Error(`Retryable sync failure: ${outcome.category}`);
+    // Partial syncs too: whatever was stored is worth indexing. A failure to queue doesn't
+    // fail the sync; the next sync queues indexing again.
+    if ("counts" in outcome)
+      await onSynced(job.data.userId).catch((err: unknown) =>
+        log.warn({ userId: job.data.userId, err: String(err) }, "could not queue indexing"),
+      );
     return outcome;
   };
 

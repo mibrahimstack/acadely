@@ -13,6 +13,7 @@ cd "$(dirname "$0")/../../.."
 # MSYS_NO_PATHCONV stops Git Bash from rewriting the container paths below.
 MSYS_NO_PATHCONV=1 docker compose --profile dev run --rm --no-deps \
   -e MONGODB_TEST_URI=mongodb://mongo:27017 \
+  -e QDRANT_TEST_URL=http://qdrant:6333 \
   ai-engine-dev sh -c "set -e
     ruff check --no-cache .
     ruff format --check --no-cache .

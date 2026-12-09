@@ -111,3 +111,29 @@ export const agentJobOptions = {
   removeOnComplete: { age: 7 * 24 * 60 * 60, count: 1000 },
   removeOnFail: false,
 } as const;
+
+// ---------------------------------------------------------------- indexing (Phase 7)
+
+export const indexJobNames = {
+  /** Brings a user's searchable passages in line with their stored sources. */
+  reconcile: "index-sources",
+} as const;
+
+export interface IndexJob {
+  userId: string; // ObjectId hex
+}
+
+/** Requests within this window share one job; the job reads the latest state when it runs. */
+export const INDEX_DEDUPE_MS = 10_000;
+
+export function indexJobId(userId: string, now = Date.now()): string {
+  return `index-${userId}-${Math.floor(now / INDEX_DEDUPE_MS)}`;
+}
+
+/** Retries cover Ollama or Qdrant being briefly down. Each run skips already-indexed sources. */
+export const indexJobOptions = {
+  attempts: 4,
+  backoff: { type: "exponential", delay: 15_000 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+  removeOnFail: false,
+} as const;

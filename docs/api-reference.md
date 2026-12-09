@@ -95,18 +95,20 @@ Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
 | Method | Path | Notes |
 |---|---|---|
 | DELETE | `/api/documents/:id` | ✅ P5. `204`. Removes the document and its extracted text. Earlier analyses keep the quotes they stored. `404` if unknown or another student's. |
-| GET | `/api/documents/:id` | P7 |
-| POST | `/api/documents/:id/process` | P7. `202`. Embed into the vector index. |
+| — | Indexing | ✅ P7. No endpoint: after an upload or a deletion (and after every Classroom sync) the server queues an `index-sources` job on the `documents` queue, which indexes new or changed sources and removes passages of deleted ones. |
 
 ## Assistant (Phase 7)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/assistant/conversations` | list |
-| POST | `/api/assistant/conversations` | `{ courseId?, assignmentId? }` |
-| GET | `/api/assistant/conversations/:id/messages` | list |
-| POST | `/api/assistant/conversations/:id/messages` | `{ content, allowGeneralKnowledge?: boolean }` → SSE stream of `segment` and `citation` events, then `done` |
-| POST | `/api/assistant/messages/:id/regenerate` | SSE |
-| POST | `/api/assistant/messages/:id/feedback` | `{ rating: "up" \| "down", comment? }` |
+| GET | `/api/assistant/conversations` | ✅ P7. `{ conversations[{ id, title, courseId, updatedAt }] }`, most recent first. |
+| POST | `/api/assistant/conversations` | ✅ P7. (CSRF, rate limit `assistant` 20/min) `{ question, courseId? }` → `201 { conversation, messages: [question, answer] }`. `courseId` limits the search to one of the student's courses (`404` otherwise). |
+| GET | `/api/assistant/conversations/:id/messages` | ✅ P7. `{ conversation, messages[] }`, oldest first. `404` if unknown or another student's. |
+| POST | `/api/assistant/conversations/:id/messages` | ✅ P7. (CSRF, rate limit) `{ question }` → `201 { messages: [question, answer] }`. Each question is answered on its own; earlier turns aren't sent to the model. `409` past 200 messages. |
+| DELETE | `/api/assistant/conversations/:id` | ✅ P7. `204`; deletes its messages too. |
+
+An answer message has `status` `answered`, `not_in_materials` (the fixed refusal text) or `failed` (engine unavailable or no model configured; `text` says which), and `segments[{ text, citations[{ sourceType, label, quote, page, href }] }]`. The response is plain JSON, not a stream: segments are released only after every quote has been checked against the source, so there is no unverified text to stream. Each citation is checked twice: by the engine (the quote occurs in the retrieved passage) and by the web server (the passage is stored for this student and the quote is exactly the source text at the cited offsets).
+
+Not built in Phase 7: regenerate, feedback, and the opt-in "general knowledge" block from architecture.md §4.
 
 ## Notifications (Phase 8)
 | Method | Path |
@@ -125,7 +127,7 @@ Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
 | GET | `/api/settings` | `{ user }` (profile, time zone, preferences) |
 | PATCH | `/api/settings` | (CSRF) Full settings object validated by `settingsSchema` (`packages/validation`): display name, IANA time zone, notification preferences, AI provider from an allowlist (`ollama` only for now). `400` with field details on invalid input. |
 | GET | `/api/account/export` | JSON download of everything stored about the student (user, connection without tokens, courses, activity). Synchronous for now; moves to the worker when data volume warrants it. |
-| DELETE | `/api/account` | (CSRF) `{ confirm: "<account email>" }`. Revokes Google access first, then deletes every document the student owns in every user-scoped collection, then the user. If Google can't be reached, or sign-in isn't configured while tokens exist: `502`, and nothing is deleted. `204` on success; cookies are cleared. |
+| DELETE | `/api/account` | (CSRF) `{ confirm: "<account email>" }`. Revokes Google access first, then removes the student's assistant vectors from Qdrant (if any were indexed; if the engine can't be reached: `502`, nothing deleted), then deletes every document the student owns in every user-scoped collection, then the user. If Google can't be reached, or sign-in isn't configured while tokens exist: `502`, and nothing is deleted. `204` on success; cookies are cleared. |
 
 ## Internal: AI engine (not public; service token required)
 | Method | Path | Purpose |
@@ -135,6 +137,8 @@ Uploads are per assignment: see `POST /api/assignments/:id/documents` above.
 | POST | `/v1/agent/plan/run` | ✅ P6. `{ thread_id, user_id, assignment_id, title, requirements[1..60]{ id, text, type }, existing_plan?: { tasks, done }, model? }` → `PlanRunResult` (`status` succeeded \| interrupted \| kept_existing, `tasks`, `approval`, `steps`, `notes`, `model`, `prompt_version`). Idempotent per thread: a new thread starts, an unfinished one continues from its checkpoint, a paused one returns its prompt again, a finished one returns its result. Errors: `404 thread_not_found` (unknown thread or another user's), `422` model not configured or installed, `503` llm_unavailable or checkpoint_store_unavailable, `502` bad model output. |
 | POST | `/v1/agent/plan/resume` | ✅ P6. `{ thread_id, user_id, decision: "approved" \| "rejected" }` → `PlanRunResult`. `404 thread_not_found`; `409 nothing_to_resume` when the thread isn't paused. |
 | GET | `/v1/models` | ✅ P5. Installed Ollama models and the configured default, or `{ available: false }`. |
-| POST | `/v1/embed/document` | Chunk and embed into the vector store |
-| POST | `/v1/assistant/answer` | Stream a RAG answer |
+| GET | `/v1/index/info` | ✅ P7. `{ embedding_model }` (null when `EMBED_MODEL` isn't set). The worker re-indexes sources built with a different model. |
+| POST | `/v1/index/source` | ✅ P7. `{ user_id, source_type, source_id, course_id?, assignment_id?, label, text, pages[] }` → `{ embedding_model, chunks[{ index, text, char_start, char_end, page }] }`. Chunks (≤ 1,000 characters, exact offsets), embeds and replaces the source's points in Qdrant. `422 embedding_model_not_configured`; `503` when Ollama or Qdrant is down. |
+| POST | `/v1/index/delete` | ✅ P7. `{ user_id, source_id? }`: removes one source's points, or all of the user's (account deletion). |
+| POST | `/v1/assistant/answer` | ✅ P7. `{ user_id, question, course_id?, k? }` → `{ status: answered \| not_in_materials, message, segments[{ text, citations[{ source_type, source_id, chunk_index, label, quote, char_start, char_end, page, course_id, assignment_id, score }] }], retrieved, rejected_citations, model, embedding_model, prompt_version, duration_ms }`. Every search is filtered by `user_id`. |
 | GET | `/v1/health` | Health |

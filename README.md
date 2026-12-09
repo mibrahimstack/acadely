@@ -2,7 +2,7 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Project status: Phase 4 complete: assignment sync verified on real Classroom data** (109 assignments across 34 courses; re-sync detects no false changes). Acadely keeps every version of each assignment and highlights changed deadlines. The signed-in app at `/app` has a real dashboard, assignments with change history, calendar and courses. AI requirement analysis is Phase 5. Explore everything with sample data at `/demo`. See [docs/roadmap.md](docs/roadmap.md).
+> **Project status: Phase 7 complete: a cited assistant over the student's own course materials.** Classroom assignments, announcements and material descriptions, plus uploaded files, are indexed locally (Ollama embeddings, Qdrant). Every sentence of an answer is backed by a verified quote, and questions the materials don't answer get "not in your materials". Earlier phases: assignment sync with version history, quote-backed requirement analysis, and a planning agent with checkpoints and approval. Explore with sample data at `/demo` (the assistant needs real synced data). See [docs/roadmap.md](docs/roadmap.md) and the measured results in [docs/testing.md](docs/testing.md).
 
 ## Why
 Students spread across several courses have to check Classroom, email and attached documents every day to know what is due and what is actually being asked of them. Acadely does that checking continuously and shows, for every piece of information, **where it came from**.
@@ -84,6 +84,11 @@ docs/                 Architecture, database, API, security, Google, roadmap, te
    ollama pull granite4.2:3b   # the measured default; see docs/testing.md "Evaluation results"
    ```
    Then set `AI_MODEL=granite4.2:3b` and restart the AI engine. On an 8 GB machine without a GPU, keep to models of about 1–4 B parameters; an analysis takes from several seconds to a few minutes.
+   For the assistant, also pull the embedding model and set `EMBED_MODEL=embeddinggemma:300m`:
+   ```bash
+   ollama pull embeddinggemma:300m   # chosen by the retrieval evaluation; 622 MB
+   ```
+   The worker indexes the student's materials after each sync; Qdrant (started by `docker compose up -d`) stores the vectors.
 7. Check everything is connected: open http://localhost:3000/api/health. It returns `200` with every service `"ok"`, or `503` naming the services that are down.
 
 Full stack in containers instead: `docker compose --profile app up --build`.
@@ -101,9 +106,11 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 | `LOG_LEVEL` | all | `info` |
 | `WORKER_HEALTH_PORT`, `WORKER_HEARTBEAT_MS` | worker | `4100`, `60000` |
 | `SYNC_INTERVAL_MINUTES` | worker | `30` (min 5): background Classroom sync interval |
-| `OLLAMA_URL` | ai-engine | `http://localhost:11434` |
+| `OLLAMA_URL` | ai-engine | `http://127.0.0.1:11434` (on Windows, `localhost` adds ~2 s per request) |
 | `AI_MODEL` | ai-engine | empty: analysis answers "No AI model is configured" until set |
 | `AI_TIMEOUT_S` | ai-engine | `600`: limit for one model call |
+| `QDRANT_URL` | ai-engine | `http://localhost:6333` |
+| `EMBED_MODEL` | ai-engine | empty: the assistant answers "isn't set up yet" and nothing is indexed until set |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | web, worker | empty. Without them, sign-in shows "not set up" and the worker doesn't start course sync. Setup: [docs/google-integration.md §4](docs/google-integration.md). |
 | `TOKEN_ENCRYPTION_KEYS` | web, worker | **required for sign-in**: `v1:<base64 32 bytes>` (generator in `.env.example`). Encrypts Google tokens at rest. |
 
@@ -139,6 +146,7 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.
 - Classroom attachments are not read from Google Drive yet. To include one in an analysis, the student uploads a copy (PDF, Word or text). Unread attachments are listed in every analysis, so nothing is presented as complete when it isn't.
 - Scanned PDFs (images without a text layer) can't be read: there's no OCR.
+- The assistant answers only from text Acadely stores: assignment descriptions, announcements, material descriptions and uploaded files. Most Classroom materials are Drive files, which aren't read yet, so many questions about them get "not in your materials". Each question is answered on its own (follow-ups don't see earlier turns), and a 3 B model sometimes repeats relative wording from an old post ("next week"); every citation shows the post's date.
 - Analysis quality depends on the local model. Every requirement shown is backed by an exact quote, but a small model can miss requirements; the evaluation report says how often.
 - Schools can block third-party access to Classroom. In that case Acadely shows the error and offers manual upload.
 

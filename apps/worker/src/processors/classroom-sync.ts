@@ -9,6 +9,7 @@ import {
   startSyncRun,
   syncCourseAssignments,
   syncCourseListing,
+  syncCoursePosts,
   updateAccessToken,
   type AssignmentEvent,
   type SyncCounts,
@@ -16,11 +17,15 @@ import {
 import {
   classroomCapabilities,
   GoogleApiError,
+  normalizeAnnouncement,
   normalizeCourse,
   normalizeCourseWork,
+  normalizeCourseWorkMaterial,
   submissionStatus,
+  type ClassroomAnnouncement,
   type ClassroomCourse,
   type ClassroomCourseWork,
+  type ClassroomCourseWorkMaterial,
   type ClassroomSubmission,
 } from "@acadely/google";
 import type { ClassroomSyncJob } from "@acadely/queue";
@@ -41,6 +46,11 @@ export interface ClassroomSyncDeps {
   listCourses: (accessToken: string) => Promise<ClassroomCourse[]>;
   listCourseWork: (accessToken: string, courseId: string) => Promise<ClassroomCourseWork[]>;
   listMySubmissions: (accessToken: string, courseId: string) => Promise<ClassroomSubmission[]>;
+  listCourseWorkMaterials: (
+    accessToken: string,
+    courseId: string,
+  ) => Promise<ClassroomCourseWorkMaterial[]>;
+  listAnnouncements: (accessToken: string, courseId: string) => Promise<ClassroomAnnouncement[]>;
   now?: () => Date;
 }
 
@@ -159,6 +169,9 @@ export async function runClassroomSync(
       assignmentsRemoved: 0,
       assignmentsRestored: 0,
       deadlineChanges: 0,
+      postsCreated: 0,
+      postsUpdated: 0,
+      postsRemoved: 0,
     };
 
     const storedCourses = await listCourses(db, userId);
@@ -169,47 +182,37 @@ export async function runClassroomSync(
       now(),
     );
 
-    // 2. Coursework, only if the student granted it (counting Google's alias name).
+    // 2. Coursework and course posts, each only if the student granted it (counting Google's
+    // alias names). A course's posts are synced after its coursework, in the same try block.
     const courseErrors: { providerCourseId: string; category: string }[] = [];
     const events: AssignmentEvent[] = [];
     let retryable: GoogleApiError | null = null;
-    if (classroomCapabilities(account.grantedScopes).coursework) {
+    const caps = classroomCapabilities(account.grantedScopes);
+    const connectedAccountId = account._id;
+    if (caps.coursework || caps.materials || caps.announcements) {
       const available = storedCourses.filter((c) => c.sourceStatus === "available");
       await mapLimit(available, COURSE_CONCURRENCY, async (course) => {
         try {
-          const [work, subs] = await Promise.all([
-            withToken((t) => deps.listCourseWork(t, course.providerCourseId)),
-            withToken((t) => deps.listMySubmissions(t, course.providerCourseId)),
-          ]);
-          const r = await syncCourseAssignments(
-            db,
-            {
-              userId,
-              connectedAccountId: account._id,
-              courseId: course._id,
-              providerCourseId: course.providerCourseId,
-              listing: work.map(normalizeCourseWork),
-              submissions: subs.map((s) => ({
-                providerAssignmentId: s.courseWorkId,
-                status: submissionStatus(s.state),
-                snapshot: {
-                  state: s.state ?? null,
-                  late: s.late === true,
-                  assignedGrade: typeof s.assignedGrade === "number" ? s.assignedGrade : null,
-                  updateTime: s.updateTime ?? null,
-                  url: s.alternateLink ?? null,
-                },
-              })),
-            },
-            now(),
-          );
-          counts.assignmentsCreated += r.created;
-          counts.assignmentsUpdated += r.updated;
-          counts.assignmentsUnchanged += r.unchanged;
-          counts.assignmentsRemoved += r.removed;
-          counts.assignmentsRestored += r.restored;
-          counts.deadlineChanges += r.events.filter((e) => e.type === "deadline_changed").length;
-          events.push(...r.events);
+          if (caps.coursework) await syncCoursework(course);
+          for (const kind of ["material", "announcement"] as const) {
+            if (!(kind === "material" ? caps.materials : caps.announcements)) continue;
+            const listing =
+              kind === "material"
+                ? (
+                    await withToken((t) => deps.listCourseWorkMaterials(t, course.providerCourseId))
+                  ).map(normalizeCourseWorkMaterial)
+                : (await withToken((t) => deps.listAnnouncements(t, course.providerCourseId))).map(
+                    normalizeAnnouncement,
+                  );
+            const r = await syncCoursePosts(
+              db,
+              { userId, connectedAccountId, courseId: course._id, kind, listing },
+              now(),
+            );
+            counts.postsCreated += r.created;
+            counts.postsUpdated += r.updated;
+            counts.postsRemoved += r.removed;
+          }
         } catch (err) {
           if (!(err instanceof GoogleApiError)) throw err;
           // A revoked grant affects every course: stop and handle it at the account level.
@@ -219,6 +222,42 @@ export async function runClassroomSync(
           courseErrors.push({ providerCourseId: course.providerCourseId, category: err.category });
         }
       });
+    }
+
+    async function syncCoursework(course: (typeof storedCourses)[number]) {
+      const [work, subs] = await Promise.all([
+        withToken((t) => deps.listCourseWork(t, course.providerCourseId)),
+        withToken((t) => deps.listMySubmissions(t, course.providerCourseId)),
+      ]);
+      const r = await syncCourseAssignments(
+        db,
+        {
+          userId,
+          connectedAccountId,
+          courseId: course._id,
+          providerCourseId: course.providerCourseId,
+          listing: work.map(normalizeCourseWork),
+          submissions: subs.map((s) => ({
+            providerAssignmentId: s.courseWorkId,
+            status: submissionStatus(s.state),
+            snapshot: {
+              state: s.state ?? null,
+              late: s.late === true,
+              assignedGrade: typeof s.assignedGrade === "number" ? s.assignedGrade : null,
+              updateTime: s.updateTime ?? null,
+              url: s.alternateLink ?? null,
+            },
+          })),
+        },
+        now(),
+      );
+      counts.assignmentsCreated += r.created;
+      counts.assignmentsUpdated += r.updated;
+      counts.assignmentsUnchanged += r.unchanged;
+      counts.assignmentsRemoved += r.removed;
+      counts.assignmentsRestored += r.restored;
+      counts.deadlineChanges += r.events.filter((e) => e.type === "deadline_changed").length;
+      events.push(...r.events);
     }
 
     if (retryable) {
