@@ -496,13 +496,24 @@ test.describe("signed-in notifications (Phase 8)", () => {
     await expect(page.getByText("1 due tomorrow.")).toBeVisible();
 
     // Opening the reminder goes to its assignment and marks it read.
+    const read = page.waitForResponse(
+      (r) =>
+        /\/api\/notifications\/[a-f0-9]{24}\/read$/.test(r.url()) &&
+        r.request().method() === "PATCH",
+    );
     await page.getByRole("link", { name: /Reminder: Seeded/ }).click();
     await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    expect((await read).ok()).toBe(true);
     await page.reload();
     await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
 
     await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+    // The bell updates at once; wait for the save itself before reloading.
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/api/notifications/read-all") && r.request().method() === "POST",
+    );
     await page.getByRole("button", { name: "Mark all read" }).click();
+    expect((await saved).ok()).toBe(true);
     await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();

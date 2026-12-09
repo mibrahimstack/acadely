@@ -18,7 +18,7 @@ async function DemoSettings() {
         displayName: workspace.profile.name,
         timezone,
         notifications: { browser: false, email: false, reminderLeadHours: 24, dailySummary: true },
-        ai: { provider: "ollama", model: "llama3.1:8b" },
+        ai: { provider: "ollama", model: "granite4.2:3b" },
       }}
       accountSection={
         <DemoAccountSection

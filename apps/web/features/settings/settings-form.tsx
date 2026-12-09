@@ -266,41 +266,15 @@ export function SettingsForm({
           <CardHeader>
             <CardTitle>AI model</CardTitle>
             <CardDescription>
-              Acadely runs models locally by default, so course content stays on your machine.
+              Acadely runs its AI model locally, so course content stays on this server.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="provider">Provider</FieldLabel>
-                <Select value="ollama" disabled>
-                  <SelectTrigger id="provider" className="w-full sm:w-80">
-                    <SelectValue>Ollama (local)</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ollama">Ollama (local)</SelectItem>
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  Other providers can be added later; each would be clearly marked as sending data
-                  off your machine.
-                </FieldDescription>
-              </Field>
-              <Field data-invalid={!!formState.errors.ai?.model}>
-                <FieldLabel htmlFor="model">Model</FieldLabel>
-                <Input
-                  id="model"
-                  className="sm:w-80"
-                  defaultValue={initial.ai.model}
-                  aria-invalid={!!formState.errors.ai?.model}
-                  {...register("ai.model")}
-                />
-                <FieldDescription>
-                  The Ollama model tag. The model is chosen by evaluation results in Phase 5.
-                </FieldDescription>
-                <FieldError errors={[formState.errors.ai?.model]} />
-              </Field>
-            </FieldGroup>
+          <CardContent className="text-muted-foreground space-y-2 text-sm">
+            <p>
+              The model is chosen by whoever runs this Acadely instance (the <code>AI_MODEL</code>{" "}
+              setting), based on measured evaluation results, and is the same for every student.
+            </p>
+            <p>Every analysis and plan shows the name of the model that produced it.</p>
           </CardContent>
         </Card>
 

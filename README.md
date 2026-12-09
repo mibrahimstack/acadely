@@ -2,7 +2,9 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Project status: Phase 10 complete: security and QA** ([test report](docs/test-report.md): no open critical or high findings; an API security sweep, a prompt-injection suite, CSP, and accessibility checks on every signed-in page). Phase 9 added school email deadlines and conflicts. With Gmail connected (opt-in), Acadely reads recent mail from the student's school domains, keeps a deadline only when the email's own sentence states it and names the assignment (checked in code), and shows a conflict when Classroom says otherwise; nothing changes until the student chooses. On 16 synthetic emails: precision 1.0, recall 0.909. Earlier phases: deadline reminders and a daily summary, a cited assistant over the student's own materials, assignment sync with version history, quote-backed requirement analysis, and a planning agent with checkpoints and approval. Explore with sample data at `/demo`. See [docs/roadmap.md](docs/roadmap.md) and the measured results in [docs/testing.md](docs/testing.md).
+> **Status: complete (Phases 0–12).** Classroom sync with version history, quote-backed requirement analysis, a planning agent with approval, a cited assistant over the student's own materials, reminders, school-email deadlines with conflict resolution, a security and QA pass ([test report](docs/test-report.md)), and a production deployment ([deployment.md](docs/deployment.md)). Try it without an account at `/demo` ([demo script](docs/demo-script.md)).
+
+![Assignment page: a conflict between Classroom and an email, the original instructions with highlighted evidence, and the AI's interpretation](docs/images/analysis.png)
 
 ## Why
 Students spread across several courses have to check Classroom, email and attached documents every day to know what is due and what is actually being asked of them. Acadely does that checking continuously and shows, for every piece of information, **where it came from**.
@@ -13,11 +15,44 @@ Students spread across several courses have to check Classroom, email and attach
 3. **Student control.** The agent may read, analyze, plan and remind. It does not submit work, send email or contact anyone, and any future external action requires explicit approval.
 4. **Privacy first.** Minimum Google scopes, local models by default, and full export and deletion.
 
+## What it does
+| | |
+|---|---|
+| **Sync** | Reads courses, assignments, materials and announcements from Google Classroom (read-only) every 30 minutes, keeping every version of an assignment so changes are visible. |
+| **Analyze** | A local model proposes requirements, deadlines and open questions; code accepts each only if its quote occurs in the source on word boundaries. Unread attachments are listed, not guessed. |
+| **Plan** | A LangGraph agent turns verified requirements into tasks, pauses for the student's approval, and survives restarts (checkpoints in MongoDB). |
+| **Ask** | Questions are answered from the student's own course text, with every sentence citing a passage; otherwise "not in your materials". |
+| **Remind** | Deadline reminders, change alerts and a daily summary in the student's time zone. |
+| **Email (opt-in)** | Reads recent mail from the school's domains; a deadline counts only when the email's own sentence names the assignment and the date. A disagreement with Classroom becomes a conflict the student resolves. |
+
+| Dashboard | Phone |
+|---|---|
+| ![Dashboard with deadlines, the week ahead and recent activity](docs/images/dashboard.png) | ![Dashboard on a phone](docs/images/phone-dashboard.png) |
+
+## Measured results
+All from real runs with the local model `granite4.2:3b` on a laptop CPU (8 GB RAM, no GPU), against hand-labelled synthetic datasets; details and the misses in [testing.md](docs/testing.md).
+
+| Evaluation | Result |
+|---|---|
+| Requirement analysis (8 assignments) | recall 0.821, precision 0.917, every stored citation valid, injection flagged and not followed |
+| Assistant answers (42 questions) | 30/32 answerable answered with the right source, 10/10 unanswerable refused, 0 wrong sources |
+| Email deadlines (16 emails) | precision 1.0, recall 0.909, no claims from negatives or injected text |
+| Retrieval (embeddinggemma:300m) | recall@1 0.844, recall@3 1.0 |
+
+Security and QA ([test report](docs/test-report.md)): unit, integration (real MongoDB) and end-to-end suites; an API sweep that discovers every route and checks sign-in, CSRF, origin and ownership; a 12-attack prompt-injection suite; axe accessibility checks on every page in light and dark mode. No open critical or high findings.
+
 ## Architecture
-```
-Next.js 16 web (UI + API) ──► Redis/BullMQ ──► Node worker (Google sync) ──► FastAPI + LangGraph AI engine
-          │                                          │                               │
-          └──────────────────── MongoDB ─────────────┴───────────── Qdrant · Ollama ─┘
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS| C[Caddy]
+  C --> W["Web: Next.js 16<br/>UI + API routes"]
+  W -->|jobs| R[(Redis / BullMQ)]
+  R --> K["Worker<br/>Google sync, schedules"]
+  K -->|Classroom, Gmail| G[Google APIs]
+  W & K -->|service token| E["AI engine: FastAPI + LangGraph<br/>quote checks, agents"]
+  E --> O[Ollama: local models]
+  E --> Q[(Qdrant: vectors)]
+  W & K & E --> M[(MongoDB)]
 ```
 Google credentials exist only in the TypeScript services. The AI engine processes content and never holds tokens. Details: [docs/architecture.md](docs/architecture.md).
 
@@ -31,8 +66,8 @@ packages/database     MongoDB client, collection catalogue, validators, indexes,
 packages/queue        Queue names, retry defaults, Redis connection helpers
 packages/shared-types Cross-service TypeScript types
 packages/validation   Zod schemas: environment, API error format
-infrastructure/       Dockerfiles, scripts (with-root-env.mjs)
-docs/                 Architecture, database, API, security, Google, roadmap, testing, log
+infrastructure/       Dockerfiles, production stack (deploy/), backup and restore scripts
+docs/                 Architecture, database, API, security, Google, testing, deployment, roadmap, log
 ```
 
 ## Prerequisites
@@ -91,7 +126,7 @@ docs/                 Architecture, database, API, security, Google, roadmap, te
    The worker indexes the student's materials after each sync; Qdrant (started by `docker compose up -d`) stores the vectors.
 7. Check everything is connected: open http://localhost:3000/api/health. It returns `200` with every service `"ok"`, or `503` naming the services that are down.
 
-Full stack in containers instead: `docker compose --profile app up --build`.
+Full stack in containers instead: `docker compose --profile app up --build`. For a server with HTTPS, authentication on every data store and backups, follow [docs/deployment.md](docs/deployment.md).
 
 ## Environment variables
 All variables live in the single root `.env` (see [.env.example](.env.example)). The TypeScript services validate them at startup with Zod (`packages/validation/src/env.ts`), and the AI engine validates them with pydantic-settings. Errors name the variable, never its value.
@@ -104,13 +139,13 @@ All variables live in the single root `.env` (see [.env.example](.env.example)).
 | `AI_ENGINE_URL` | web, worker | `http://localhost:8000` |
 | `AI_ENGINE_TOKEN` | all | **required**, ≥ 32 chars |
 | `LOG_LEVEL` | all | `info` |
-| `WORKER_HEALTH_PORT`, `WORKER_HEARTBEAT_MS` | worker | `4100`, `60000` |
+| `WORKER_HEALTH_PORT`, `WORKER_HEALTH_HOST`, `WORKER_HEARTBEAT_MS` | worker | `4100`, `127.0.0.1`, `60000` |
 | `SYNC_INTERVAL_MINUTES` | worker | `30` (min 5): background Classroom sync interval |
 | `NOTIFICATION_SCAN_MINUTES` | worker | `5` (1–60): how often reminders and summaries are checked; a reminder can be this late |
 | `OLLAMA_URL` | ai-engine | `http://127.0.0.1:11434` (on Windows, `localhost` adds ~2 s per request) |
 | `AI_MODEL` | ai-engine | empty: analysis answers "No AI model is configured" until set |
 | `AI_TIMEOUT_S` | ai-engine | `600`: limit for one model call |
-| `QDRANT_URL` | ai-engine | `http://localhost:6333` |
+| `QDRANT_URL`, `QDRANT_API_KEY` | ai-engine | `http://localhost:6333`, empty (set in production) |
 | `EMBED_MODEL` | ai-engine | empty: the assistant answers "isn't set up yet" and nothing is indexed until set |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | web, worker | empty. Without them, sign-in shows "not set up" and the worker doesn't start course sync. Setup: [docs/google-integration.md §4](docs/google-integration.md). |
 | `TOKEN_ENCRYPTION_KEYS` | web, worker | **required for sign-in**: `v1:<base64 32 bytes>` (generator in `.env.example`). Encrypts Google tokens at rest. |
@@ -141,7 +176,7 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 - Ctrl-C on the npm scripts may leave a `next`/`tsx` child process running on Windows. Free the port with `netstat -ano | findstr :3000` and then `taskkill /PID <pid> /F`.
 
 ## Documentation
-[Architecture](docs/architecture.md) · [Agent workflows](docs/agent-workflows.md) · [Database](docs/database.md) · [API reference](docs/api-reference.md) · [Google integration](docs/google-integration.md) · [Security](docs/security.md) · [Frontend](docs/frontend.md) · [Testing](docs/testing.md) · [Roadmap & risks](docs/roadmap.md) · [Implementation log](docs/implementation-log.md)
+[Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Test report](docs/test-report.md) · [Demo script](docs/demo-script.md) · [Privacy policy template](docs/privacy-policy-template.md) · [Agent workflows](docs/agent-workflows.md) · [Database](docs/database.md) · [API reference](docs/api-reference.md) · [Google integration](docs/google-integration.md) · [Security](docs/security.md) · [Frontend](docs/frontend.md) · [Testing](docs/testing.md) · [Roadmap & risks](docs/roadmap.md) · [Implementation log](docs/implementation-log.md)
 
 ## Known limitations
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.

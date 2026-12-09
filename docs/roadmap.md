@@ -32,7 +32,9 @@ Phases follow the project brief. A phase is complete only when its acceptance cr
 | 9 ✅ | Gmail | Opt-in connection, academic message detection, matching, conflicts | Conflicting email and Classroom deadlines produce a visible conflict that requires student resolution. |
 | 10 ✅ | Security & QA | Full test suites, security tests, prompt-injection tests, a11y, responsive | No open critical or high findings. Test report committed. |
 | 11 ✅ | Deployment | Production config, images, health checks, backups, privacy template, deployment.md | A fresh environment deploys from the docs alone. |
-| 12 | Portfolio | README polish, diagrams, screenshots, demo script, evaluation results | Another developer reproduces the local setup from the README. |
+| 12 ✅ | Portfolio | README polish, diagrams, screenshots, demo script, evaluation results | Another developer reproduces the local setup from the README. |
+
+**Phase 12 status (✅):** README with what Acadely does, screenshots of the demo, a measured-results summary and a rendered architecture diagram; [demo-script.md](demo-script.md). Reproduced from the README in a fresh clone from GitHub (install, settings, engine environment, database init, web, worker, engine): `/api/health` all `ok`. Taking the screenshots exposed a quote-check bug that is now fixed (whole words only; see the implementation log).
 
 **Phase 11 status (✅):** [deployment.md](deployment.md): a single-server Compose stack (`infrastructure/deploy`) behind Caddy with automatic HTTPS, credentials on MongoDB, Redis and Qdrant (new `QDRANT_API_KEY` support in the engine), no published ports except Caddy, health checks on every service, verified backup and restore scripts, and a privacy policy template that matches what the code stores. Deployed from the guide into a fresh Compose project and checked (health, HTTPS, headers, store authentication, a backup/delete/restore round trip); three problems found that way were fixed. A public domain with a real certificate was not available for the test.
 

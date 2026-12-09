@@ -334,3 +334,16 @@
 
 **Verified**
 - Deployed from the guide into a fresh Compose project ([deployment.md § Verification](deployment.md#verification)). The run found three problems, all fixed: the engine image's venv not on `PATH`, a failed restore leaving web and worker stopped, and a Windows path in the archive check.
+
+## 2026-12-10: Phase 12, portfolio
+**Done**
+- README: what it does, screenshots (from `/demo`, sample data only; refresh with `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts --project=desktop`), measured results, a Mermaid architecture diagram, deployment links.
+- [demo-script.md](demo-script.md): a 5–7 minute walkthrough of the demo plus an optional live part; each step checked against the demo E2E tests (the first draft named the wrong assignments for two steps).
+
+**Found while taking screenshots**
+- **Quote check accepted fragments across words.** In the demo, "in C" was highlighted inside "round-rob**in C**PU". The engine's `find_quote` had the same plain substring search, so a model quoting "in C" would have been verified by text that never says it. Quotes must now start and end on word boundaries, and the first whole-word occurrence is used (engine and demo data, with tests). Re-running the analysis, email and assistant evaluations gave the same results as before, so no stored quote in those datasets depended on a fragment.
+- Highlight segments had horizontal padding, which split words where two quotes overlapped. Removed.
+- Settings offered an editable "Model" field that nothing read: the engine always uses the server's `AI_MODEL`. Replaced with an explanation (each analysis and plan already names its model). The demo now names the shipped model (`granite4.2:3b`) instead of `llama3.1:8b`.
+
+**Verified**
+- Fresh clone from GitHub on this machine, following only the README: `npm install` (2 min), `.env` from the example with new secrets, the engine venv (`py -V:3.13 -m venv`, `uv sync`), `npm run db:init` (24 collections), `npm run dev:web`, `npm run dev:worker`, and the engine's dev container: `/api/health` returned `ok` for MongoDB, Redis and the AI engine; the worker's health was `ok`; `/demo/dashboard` 200. A separate database name was used so the existing data wasn't touched.

@@ -3,7 +3,7 @@ import type { ConnectedAccountDoc, UserDoc, UserPreferences } from "../types";
 
 export const defaultPreferences: UserPreferences = {
   notifications: { browser: false, email: false, reminderLeadHours: 24, dailySummary: true },
-  ai: { provider: "ollama", model: "llama3.1:8b" },
+  ai: { provider: "ollama", model: "granite4.2:3b" },
 };
 
 export interface GoogleProfile {
