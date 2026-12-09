@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { buildDemoWorkspace, evidenceIn } from "./demo-data";
+import { buildDemoWorkspace, evidenceIn, wholeWordIndex } from "./demo-data";
 
 const ws = buildDemoWorkspace(new Date("2026-12-01T12:00:00Z"));
 
 describe("demo data obeys the zero-guessing rules", () => {
   it("rejects evidence that isn't in the source verbatim", () => {
     expect(() => evidenceIn("abc", "xyz", "test")).toThrow(/not found verbatim/);
+  });
+
+  it("locates quotes on word boundaries, like the engine", () => {
+    const src = "Implement a round-robin CPU scheduler in C.";
+    expect(wholeWordIndex(src, "in C")).toBe(src.indexOf("in C."));
+    expect(wholeWordIndex("round-robin CPU", "in C")).toBe(-1);
+    expect(evidenceIn(src, "in C", "test").charStart).toBe(src.indexOf("in C."));
   });
 
   it("gives every verified requirement an evidence quote", () => {

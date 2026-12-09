@@ -52,13 +52,27 @@ function dueOn(now: Date, days: number): DueDate {
 }
 
 let evidenceCounter = 0;
+/** First occurrence that doesn't start or end inside a word, like the engine's quote check
+ * ("in C" must not match "round-rob|in C|PU"). */
+export function wholeWordIndex(text: string, quote: string): number {
+  const word = /[\p{L}\p{N}]/u;
+  for (let pos = text.indexOf(quote); pos >= 0; pos = text.indexOf(quote, pos + 1)) {
+    const end = pos + quote.length;
+    const startsOk = !word.test(quote[0] ?? "") || pos === 0 || !word.test(text[pos - 1] ?? "");
+    const endsOk =
+      !word.test(quote.at(-1) ?? "") || end === text.length || !word.test(text[end] ?? "");
+    if (startsOk && endsOk) return pos;
+  }
+  return -1;
+}
+
 export function evidenceIn(
   source: string,
   quote: string,
   sourceLabel: string,
   page: number | null = null,
 ): Evidence {
-  const charStart = source.indexOf(quote);
+  const charStart = wholeWordIndex(source, quote);
   if (charStart < 0) {
     throw new Error(`Demo evidence not found verbatim in "${sourceLabel}": ${quote}`);
   }
@@ -189,7 +203,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
       },
     ],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(29),
       requirements: [
         req(
@@ -348,7 +362,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
     originalDescription: laDesc,
     attachments: [],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(51),
       requirements: [
         req(
@@ -438,7 +452,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
     originalDescription: wrDesc,
     attachments: [],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(69),
       requirements: [
         req(
@@ -542,7 +556,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
     originalDescription: osDesc,
     attachments: [],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(19),
       requirements: [
         req(
@@ -656,7 +670,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
       },
     ],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(7),
       requirements: [
         req(
@@ -722,7 +736,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
       },
     ],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(39),
       requirements: [
         req(
@@ -794,7 +808,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
     originalDescription: laQuizDesc,
     attachments: [],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(119),
       requirements: [
         req(
@@ -844,7 +858,7 @@ Report (30%): clear comparison and discussion, 6 pages maximum.`;
     originalDescription: osPrevDesc,
     attachments: [],
     analysis: {
-      model: "ollama/llama3.1:8b (demo)",
+      model: "ollama/granite4.2:3b (demo)",
       analyzedAt: ago(199),
       requirements: [
         req(

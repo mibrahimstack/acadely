@@ -59,6 +59,24 @@ def _normalize_with_map(text: str) -> tuple[str, list[int]]:
     return "".join(out), index
 
 
+def _find_whole(text: str, quote: str) -> int:
+    """First occurrence of `quote` that doesn't start or end inside a word.
+
+    A plain substring search would accept "in C" from "round-robin CPU": the characters exist,
+    but the source never says it. Where the quote begins (ends) with a letter or digit, the
+    character before (after) the match must not be one.
+    """
+    pos = text.find(quote)
+    while pos >= 0:
+        end = pos + len(quote)
+        starts_ok = not quote[0].isalnum() or pos == 0 or not text[pos - 1].isalnum()
+        ends_ok = not quote[-1].isalnum() or end == len(text) or not text[end].isalnum()
+        if starts_ok and ends_ok:
+            return pos
+        pos = text.find(quote, pos + 1)
+    return -1
+
+
 def find_quote(source: str, quote: str) -> Match | None:
     """Locate `quote` in `source`. Returns None if it isn't there (the claim is then rejected)."""
     norm_quote, _ = _normalize_with_map(quote.strip())
@@ -68,7 +86,7 @@ def find_quote(source: str, quote: str) -> Match | None:
     if not (MIN_QUOTE_CHARS <= len(norm_quote) <= MAX_QUOTE_CHARS):
         return None
     norm_source, index = _normalize_with_map(source)
-    pos = norm_source.find(norm_quote)
+    pos = _find_whole(norm_source, norm_quote)
     if pos < 0:
         return None
     start = index[pos]

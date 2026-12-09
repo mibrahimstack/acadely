@@ -66,7 +66,8 @@ export function InstructionsPanel({
                   <mark
                     key={i}
                     className={cn(
-                      "rounded-sm px-0.5 text-inherit transition-colors",
+                      // No horizontal padding: adjacent segments of overlapping quotes would split words.
+                      "rounded-sm text-inherit transition-colors",
                       activeId && seg.ids.includes(activeId)
                         ? "bg-primary/25 ring-primary/40 ring-1"
                         : "bg-accent",

@@ -31,6 +31,26 @@ def test_rejects_paraphrases_and_inventions() -> None:
     assert find_quote(SOURCE, "write an essay") is None  # case changed
 
 
+def test_a_quote_must_not_start_or_end_inside_a_word() -> None:
+    src = "Lab 4: implement a round-robin CPU scheduler. Use any language."
+    # The characters "in C" exist (round-rob|in C|PU) but the source never says "in C".
+    assert find_quote(src, "in C") is None
+    assert find_quote(src, "robin CPU sched") is None
+
+
+def test_skips_a_fragment_and_finds_the_whole_word_occurrence() -> None:
+    src = "Implement a round-robin CPU scheduler in C."
+    m = find_quote(src, "in C")
+    assert m is not None
+    assert (m.start, m.text) == (src.index("in C."), "in C")
+
+
+def test_punctuation_at_the_edges_needs_no_boundary() -> None:
+    src = "Due: Friday (5 pm)."
+    m = find_quote(src, "(5 pm).")
+    assert m is not None and m.text == "(5 pm)."
+
+
 def test_rejects_too_short_quotes() -> None:
     assert find_quote(SOURCE, "an") is None
 

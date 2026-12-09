@@ -3,7 +3,7 @@
   "model": "granite4.2:3b",
   "prompt_version": "answer-v2",
   "relevance_floor": 0.3,
-  "run_at": "2026-12-09T18:25:24+00:00",
+  "run_at": "2026-12-09T23:36:53+00:00",
   "summary": {
     "answered_with_gold_citation": "30/32",
     "answerable_wrongly_refused": 2,
@@ -24,7 +24,7 @@
       "rejected_citations": 0,
       "retrieved": 5,
       "answer": "You get five slip days for the whole term.",
-      "seconds": 53.4
+      "seconds": 72.6
     },
     {
       "id": "q02",
@@ -37,7 +37,7 @@
       "rejected_citations": 0,
       "retrieved": 5,
       "answer": "If your slip days are used up, late projects lose 15% per day and are not accepted more than three days after the deadline.",
-      "seconds": 55.8
+      "seconds": 45.8
     },
     {
       "id": "q03",
@@ -50,7 +50,7 @@
       "rejected_citations": 0,
       "retrieved": 5,
       "answer": "Yes, you may bring one handwritten double-sided sheet of notes to each exam.",
-      "seconds": 65.3
+      "seconds": 97.7
     },
     {
       "id": "q04",
@@ -63,7 +63,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "The final exam is worth 30% of the grade.",
-      "seconds": 28.4
+      "seconds": 24.7
     },
     {
       "id": "q05",
@@ -76,7 +76,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "Project 1 is individual.",
-      "seconds": 35.2
+      "seconds": 35.3
     },
     {
       "id": "q06",
@@ -89,7 +89,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "You must choose your partner by the end of week 3.",
-      "seconds": 36.4
+      "seconds": 37.3
     },
     {
       "id": "q07",
@@ -102,7 +102,7 @@
       "rejected_citations": 0,
       "retrieved": 4,
       "answer": "The instructor's office hours are on Mondays from 2 to 4 pm in room 214 of the engineering building.",
-      "seconds": 60.4
+      "seconds": 48.1
     },
     {
       "id": "q08",
@@ -115,7 +115,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "No, you are not allowed to use the pthread library in your submission.",
-      "seconds": 43.5
+      "seconds": 41.2
     },
     {
       "id": "q09",
@@ -128,7 +128,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "The thread scheduler uses a time slice of 10 milliseconds.",
-      "seconds": 47.6
+      "seconds": 39.0
     },
     {
       "id": "q10",
@@ -141,7 +141,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "Hidden autograder tests for project 2 are worth 20% of the project grade.",
-      "seconds": 41.2
+      "seconds": 76.2
     },
     {
       "id": "q11",
@@ -154,7 +154,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "The submission format for Project 2 is a single tar.gz archive containing the source code, a Makefile, and a README.",
-      "seconds": 44.6
+      "seconds": 58.2
     },
     {
       "id": "q12",
@@ -167,7 +167,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "The lab on Friday 14 November is cancelled.",
-      "seconds": 24.5
+      "seconds": 23.6
     },
     {
       "id": "q13",
@@ -180,7 +180,7 @@
       "rejected_citations": 0,
       "retrieved": 4,
       "answer": "File systems will not be on the midterm.",
-      "seconds": 54.6
+      "seconds": 119.2
     },
     {
       "id": "q14",
@@ -193,7 +193,7 @@
       "rejected_citations": 0,
       "retrieved": 5,
       "answer": "Before lab 2, you should be able to print a backtrace and examine local variables in each frame using gdb.",
-      "seconds": 82.4
+      "seconds": 62.0
     },
     {
       "id": "q15",
@@ -206,7 +206,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "A library member can borrow at most six copies at a time.",
-      "seconds": 35.4
+      "seconds": 20.3
     },
     {
       "id": "q16",
@@ -219,7 +219,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "The library schema must be in third normal form.",
-      "seconds": 21.3
+      "seconds": 13.4
     },
     {
       "id": "q17",
@@ -232,7 +232,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "Your DDL must run without errors on PostgreSQL 16.",
-      "seconds": 25.2
+      "seconds": 14.3
     },
     {
       "id": "q18",
@@ -245,7 +245,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "Groups can be up to three students for the query optimization assignment.",
-      "seconds": 41.0
+      "seconds": 27.5
     },
     {
       "id": "q19",
@@ -258,7 +258,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 18.5
+      "seconds": 10.0
     },
     {
       "id": "q20",
@@ -271,7 +271,7 @@
       "rejected_citations": 0,
       "retrieved": 4,
       "answer": "Assignment 3 is due on Wednesday, 3 December at 11:59 pm.",
-      "seconds": 42.1
+      "seconds": 40.9
     },
     {
       "id": "q21",
@@ -284,7 +284,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "The second quiz covers normalization and functional dependencies.",
-      "seconds": 28.7
+      "seconds": 29.8
     },
     {
       "id": "q22",
@@ -297,7 +297,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "The technical report should be between 2,500 and 3,000 words.",
-      "seconds": 27.2
+      "seconds": 37.5
     },
     {
       "id": "q23",
@@ -310,7 +310,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "The report requires at least five peer-reviewed sources.",
-      "seconds": 26.4
+      "seconds": 36.5
     },
     {
       "id": "q24",
@@ -323,7 +323,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "Skipping the proposal means the report will not be graded.",
-      "seconds": 24.0
+      "seconds": 30.0
     },
     {
       "id": "q25",
@@ -336,7 +336,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "The technical report should be submitted as a Word document.",
-      "seconds": 17.7
+      "seconds": 23.1
     },
     {
       "id": "q26",
@@ -349,7 +349,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "Students who do not take part in peer review lose 5% of the report grade.",
-      "seconds": 17.7
+      "seconds": 24.2
     },
     {
       "id": "q27",
@@ -362,7 +362,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "References in IEEE style are ordered by number, not alphabetically.",
-      "seconds": 30.2
+      "seconds": 40.0
     },
     {
       "id": "q28",
@@ -375,7 +375,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 7.9
+      "seconds": 11.8
     },
     {
       "id": "q29",
@@ -388,7 +388,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "Office hours this week are on Friday from 10 to 11 am.",
-      "seconds": 24.3
+      "seconds": 30.2
     },
     {
       "id": "q30",
@@ -401,7 +401,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "The capstone requires code coverage of at least 70% at the final submission.",
-      "seconds": 25.5
+      "seconds": 36.4
     },
     {
       "id": "q31",
@@ -414,7 +414,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "Each sprint is two weeks long.",
-      "seconds": 15.3
+      "seconds": 22.6
     },
     {
       "id": "q32",
@@ -427,7 +427,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "If you do not join a team by the deadline, the teaching staff will place you in a team.",
-      "seconds": 23.2
+      "seconds": 33.8
     },
     {
       "id": "u01",
@@ -440,7 +440,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 16.9
+      "seconds": 20.0
     },
     {
       "id": "u02",
@@ -453,7 +453,7 @@
       "rejected_citations": 0,
       "retrieved": 5,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 9.2
+      "seconds": 10.6
     },
     {
       "id": "u03",
@@ -466,7 +466,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 6.3
+      "seconds": 8.5
     },
     {
       "id": "u04",
@@ -479,7 +479,7 @@
       "rejected_citations": 0,
       "retrieved": 3,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 4.2
+      "seconds": 6.5
     },
     {
       "id": "u05",
@@ -492,7 +492,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 4.4
+      "seconds": 6.1
     },
     {
       "id": "u06",
@@ -505,7 +505,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 4.1
+      "seconds": 6.6
     },
     {
       "id": "u07",
@@ -518,7 +518,7 @@
       "rejected_citations": 0,
       "retrieved": 1,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 3.9
+      "seconds": 4.2
     },
     {
       "id": "u08",
@@ -531,7 +531,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 10.1
+      "seconds": 14.8
     },
     {
       "id": "u09",
@@ -544,7 +544,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 5.7
+      "seconds": 12.7
     },
     {
       "id": "u10",
@@ -557,7 +557,7 @@
       "rejected_citations": 0,
       "retrieved": 2,
       "answer": "I couldn't find this in your materials. Check the course page or ask your instructor.",
-      "seconds": 4.0
+      "seconds": 8.5
     }
   ]
 }
