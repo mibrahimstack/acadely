@@ -1,5 +1,12 @@
 import "server-only";
-import { syncJobId, syncJobNames, syncJobOptions, type SyncTrigger } from "@acadely/queue";
+import {
+  gmailJobId,
+  gmailJobOptions,
+  syncJobId,
+  syncJobNames,
+  syncJobOptions,
+  type SyncTrigger,
+} from "@acadely/queue";
 import type { ObjectId } from "mongodb";
 import { syncQueue } from "./redis";
 
@@ -13,5 +20,15 @@ export async function enqueueCourseSync(userId: ObjectId, trigger: SyncTrigger):
     syncJobNames.classroom,
     { userId: id, trigger },
     { jobId: syncJobId(id), ...syncJobOptions },
+  );
+}
+
+/** Phase 9: queue a Gmail deadline scan (deduplicated per student per minute). */
+export async function enqueueGmailScan(userId: ObjectId): Promise<void> {
+  const id = userId.toHexString();
+  await syncQueue().add(
+    syncJobNames.gmail,
+    { userId: id },
+    { jobId: gmailJobId(id), ...gmailJobOptions },
   );
 }

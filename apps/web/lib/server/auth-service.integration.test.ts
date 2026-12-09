@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import {
   closeMongo,
   ensureDatabase,
@@ -24,7 +25,8 @@ const enabled = process.env.MONGODB_INTEGRATION === "1";
 const keyring = parseKeyring(generateKeyEntry("v1"));
 
 function fakeGoogle(overrides: Partial<GoogleAuthDeps> = {}, who: Partial<GoogleIdentity> = {}) {
-  const seen: { nonce?: string; state?: string; verifier?: string } = {};
+  const seen: { nonce?: string; state?: string; verifier?: string; scopes?: readonly string[] } =
+    {};
   const identity: GoogleIdentity = {
     sub: "g-123",
     email: "sam@uni.edu",
@@ -46,6 +48,7 @@ function fakeGoogle(overrides: Partial<GoogleAuthDeps> = {}, who: Partial<Google
     authorizationUrl: (o) => {
       seen.nonce = o.nonce;
       seen.state = o.state;
+      seen.scopes = o.scopes;
       return `https://accounts.google.com/o/oauth2/v2/auth?state=${o.state}`;
     },
     exchangeCode: vi.fn(async (_code: string, verifier: string) => {
@@ -76,13 +79,21 @@ describe.skipIf(!enabled)("Google sign-in flow (real MongoDB, fake Google)", () 
     await closeMongo();
   });
 
-  async function signIn(g = fakeGoogle(), opts: { binding?: string; returnTo?: string } = {}) {
+  async function signIn(
+    g = fakeGoogle(),
+    opts: {
+      binding?: string;
+      returnTo?: string;
+      purpose?: "signin" | "connect_gmail";
+      userId?: ObjectId;
+    } = {},
+  ) {
     const start = await startSignIn({
       db,
       keyring,
       google: g.deps,
-      purpose: "signin",
-      userId: null,
+      purpose: opts.purpose ?? "signin",
+      userId: opts.userId ?? null,
       returnTo: opts.returnTo ?? null,
     });
     const onConnected = vi.fn(async () => {});
@@ -107,7 +118,7 @@ describe.skipIf(!enabled)("Google sign-in flow (real MongoDB, fake Google)", () 
     expect(g.seen.verifier).toBe("verifier-xyz"); // PKCE verifier round-tripped through encrypted storage
     expect((await findSession(db, result.sessionToken))?.userId.equals(result.userId)).toBe(true);
     expect(result.returnTo).toBe("/app/dashboard");
-    expect(onConnected).toHaveBeenCalledWith(result.userId);
+    expect(onConnected).toHaveBeenCalledWith(result.userId, "signin");
 
     const creds = await getGoogleAccountCredentials(db, result.userId);
     expect(JSON.stringify(creds)).not.toContain("ya29.access");
@@ -143,7 +154,11 @@ describe.skipIf(!enabled)("Google sign-in flow (real MongoDB, fake Google)", () 
     g.deps.verifyIdentity = async () => {
       throw new GoogleApiError("unauthenticated", "nonce mismatch");
     };
-    expect((await signIn(g)).result).toEqual({ ok: false, error: "unauthenticated" });
+    expect((await signIn(g)).result).toEqual({
+      ok: false,
+      error: "unauthenticated",
+      purpose: "signin",
+    });
   });
 
   it("rejects unverified email addresses", async () => {
@@ -169,7 +184,7 @@ describe.skipIf(!enabled)("Google sign-in flow (real MongoDB, fake Google)", () 
       browserBinding: start.browserBinding,
       userAgent: null,
     });
-    expect(result).toEqual({ ok: false, error: "access_denied" });
+    expect(result).toEqual({ ok: false, error: "access_denied", purpose: "signin" });
   });
 
   it("maps a failed code exchange to its category and creates no session", async () => {
@@ -178,7 +193,11 @@ describe.skipIf(!enabled)("Google sign-in flow (real MongoDB, fake Google)", () 
         throw new GoogleApiError("misconfigured", "bad client");
       },
     });
-    expect((await signIn(g)).result).toEqual({ ok: false, error: "misconfigured" });
+    expect((await signIn(g)).result).toEqual({
+      ok: false,
+      error: "misconfigured",
+      purpose: "signin",
+    });
   });
 
   it("refuses a different Google account that reuses an existing email (no takeover by email)", async () => {
@@ -186,7 +205,33 @@ describe.skipIf(!enabled)("Google sign-in flow (real MongoDB, fake Google)", () 
     const { result } = await signIn(
       fakeGoogle({}, { sub: "g-new-account", email: "reused@uni.edu" }),
     );
-    expect(result).toEqual({ ok: false, error: "account_conflict" });
+    expect(result).toEqual({ ok: false, error: "account_conflict", purpose: "signin" });
+  });
+
+  it("connecting Gmail asks for gmail.readonly and must come back as the same account", async () => {
+    const first = await signIn(fakeGoogle({}, { sub: "g-gmail", email: "gm@uni.edu" }));
+    if (!first.result.ok) throw new Error("sign-in failed");
+    const userId = first.result.userId;
+
+    const other = fakeGoogle({}, { sub: "g-someone-else", email: "else@uni.edu" });
+    const wrong = await signIn(other, { purpose: "connect_gmail", userId });
+    expect(other.seen.scopes).toEqual([
+      "openid",
+      "email",
+      "profile",
+      "https://www.googleapis.com/auth/gmail.readonly",
+    ]);
+    expect(wrong.result).toEqual({
+      ok: false,
+      error: "account_mismatch",
+      purpose: "connect_gmail",
+    });
+    expect(wrong.onConnected).not.toHaveBeenCalled();
+
+    const same = fakeGoogle({}, { sub: "g-gmail", email: "gm@uni.edu" });
+    const ok = await signIn(same, { purpose: "connect_gmail", userId });
+    expect(ok.result).toMatchObject({ ok: true, userId });
+    expect(ok.onConnected).toHaveBeenCalledWith(userId, "connect_gmail");
   });
 
   it("only allows /app/ paths as return targets", () => {

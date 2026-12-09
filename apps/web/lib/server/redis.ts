@@ -4,6 +4,7 @@ import {
   queueNames,
   type AnalysisJob,
   type ClassroomSyncJob,
+  type GmailScanJob,
   type IndexJob,
   type PlanJob,
   type ResumePlanJob,
@@ -15,7 +16,7 @@ import { serverEnv } from "./env";
 /** One Redis client and one sync-queue producer per server process (cached across HMR). */
 const g = globalThis as unknown as {
   __acadelyRedis?: Redis;
-  __acadelySyncQueue?: Queue<ClassroomSyncJob>;
+  __acadelySyncQueue?: Queue<ClassroomSyncJob | GmailScanJob>;
   __acadelyAnalysisQueue?: Queue<AnalysisJob>;
   __acadelyAgentQueue?: Queue<PlanJob | ResumePlanJob>;
   __acadelyDocumentsQueue?: Queue<IndexJob>;
@@ -33,8 +34,8 @@ export function redis(): Redis {
   return g.__acadelyRedis;
 }
 
-export function syncQueue(): Queue<ClassroomSyncJob> {
-  g.__acadelySyncQueue ??= new Queue<ClassroomSyncJob>(queueNames.sync, {
+export function syncQueue(): Queue<ClassroomSyncJob | GmailScanJob> {
+  g.__acadelySyncQueue ??= new Queue<ClassroomSyncJob | GmailScanJob>(queueNames.sync, {
     connection: bullConnection(serverEnv().REDIS_URL),
   });
   return g.__acadelySyncQueue;

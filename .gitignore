@@ -28,8 +28,8 @@ playwright-report/
 test-results/
 
 # local data
-data/
-uploads/
+/data/
+/uploads/
 
 # os / editor
 .DS_Store

@@ -11,7 +11,7 @@ import {
 } from "@/lib/server/cookies";
 import { appDb } from "@/lib/server/db";
 import { checkRateLimit, clientIp, limits } from "@/lib/server/rate-limit";
-import { enqueueCourseSync } from "@/lib/server/sync";
+import { enqueueCourseSync, enqueueGmailScan } from "@/lib/server/sync";
 
 /** GET /api/auth/google/callback?code&state (or ?error) — Google redirects here. */
 export async function GET(request: NextRequest) {
@@ -34,9 +34,20 @@ export async function GET(request: NextRequest) {
     query: { code: q.get("code"), state: q.get("state"), error: q.get("error") },
     browserBinding: request.cookies.get(OAUTH_BINDING_COOKIE)?.value,
     userAgent: request.headers.get("user-agent"),
-    onConnected: (userId) => enqueueCourseSync(userId, "signin"),
+    onConnected: (userId, purpose) =>
+      purpose === "connect_gmail" ? enqueueGmailScan(userId) : enqueueCourseSync(userId, "signin"),
   });
-  if (!result.ok) return fail(result.error);
+  if (!result.ok) {
+    // A failed Gmail connection leaves the student signed in: back to Settings with the reason.
+    if (result.purpose === "connect_gmail") {
+      const res = NextResponse.redirect(
+        new URL(`/app/settings?gmailError=${result.error}#gmail`, request.url),
+      );
+      res.cookies.delete({ name: OAUTH_BINDING_COOKIE, path: "/api/auth" });
+      return res;
+    }
+    return fail(result.error);
+  }
 
   const res = NextResponse.redirect(new URL(result.returnTo, request.url));
   res.cookies.set(

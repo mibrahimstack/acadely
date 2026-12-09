@@ -5,6 +5,8 @@ export const syncJobNames = {
   classroom: "sync-classroom",
   /** Phase 3 name, still accepted by the worker so jobs queued before an upgrade run. */
   legacyCourses: "sync-courses",
+  /** Phase 9: recent school email checked for deadlines (opt-in). */
+  gmail: "sync-gmail",
 } as const;
 
 export const maintenanceJobNames = {
@@ -167,4 +169,23 @@ export const notificationScanJobOptions = {
   backoff: { type: "exponential", delay: 10_000 },
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
   removeOnFail: { age: 7 * 24 * 60 * 60 },
+} as const;
+
+// ---------------------------------------------------------------- Gmail (Phase 9)
+
+export interface GmailScanJob {
+  userId: string; // ObjectId hex
+}
+
+/** One Gmail scan per student per window, however often it's requested. */
+export function gmailJobId(userId: string, now = Date.now()): string {
+  return `gmail-${userId}-${Math.floor(now / SYNC_DEDUPE_MS)}`;
+}
+
+/** Retries cover Gmail or the local model being briefly unavailable. Scans skip done mail. */
+export const gmailJobOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 60_000 },
+  removeOnComplete: { age: 7 * 24 * 60 * 60, count: 1000 },
+  removeOnFail: false,
 } as const;

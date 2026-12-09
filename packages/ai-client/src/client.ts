@@ -2,12 +2,15 @@ import type { z } from "zod";
 import {
   analysisResultSchema,
   answerResultSchema,
+  emailDeadlinesResultSchema,
   indexInfoSchema,
   indexSourceResultSchema,
   parseResponseSchema,
   planRunResultSchema,
   type AnswerRequest,
   type AnswerResult,
+  type EmailDeadlinesRequest,
+  type EmailDeadlinesResult,
   type IndexInfo,
   type IndexSourceRequest,
   type IndexSourceResult,
@@ -218,6 +221,20 @@ export function createAiEngineClient(opts: AiEngineClientOptions) {
         ANALYZE_TIMEOUT_MS,
       );
       return validated(answerResultSchema, body);
+    },
+
+    /** Deadlines a school email states for the given assignments, each backed by two quotes. */
+    async emailDeadlines(req: EmailDeadlinesRequest): Promise<EmailDeadlinesResult> {
+      const body = await call(
+        "/v1/email/deadlines",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(req),
+        },
+        ANALYZE_TIMEOUT_MS,
+      );
+      return validated(emailDeadlinesResultSchema, body);
     },
   };
 }

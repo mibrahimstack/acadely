@@ -77,6 +77,22 @@ def dates_in(text: str) -> list[TextDate]:
     return list(dict.fromkeys(found))
 
 
+def date_spans(text: str) -> list[tuple[TextDate, int]]:
+    """Each readable date with the offset where it starts, in text order."""
+    spans: list[tuple[TextDate, int]] = []
+    for pattern, m_key, d_key, y_key in (
+        (_MONTH_FIRST, "m1", "d1", "y1"),
+        (_DAY_FIRST, "m2", "d2", "y2"),
+    ):
+        for m in pattern.finditer(text):
+            day = int(m.group(d_key))
+            if 1 <= day <= 31:
+                month = _MONTHS[m.group(m_key).lower()[:3]]
+                year = int(m.group(y_key)) if m.group(y_key) else None
+                spans.append((TextDate(month, day, year), m.start()))
+    return sorted(spans, key=lambda s: s[1])
+
+
 def days_apart(text_date: TextDate, due: date) -> int | None:
     """Smallest distance in days, trying the due date's year and its neighbours when the text
     gives no year (a deadline near New Year). None if the date doesn't exist (e.g. Feb 30)."""

@@ -133,7 +133,11 @@ export function DueLabel({
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">
-        <p>Source value: {f.sourceValue}</p>
+        {due.origin === "student_provided" ? (
+          <p>You chose this date from an email; Google Classroom shows a different one.</p>
+        ) : (
+          <p>Source value: {f.sourceValue}</p>
+        )}
         <p>Shown in {timezone}.</p>
         {f.dateOnly ? <p>The source gives no time, so none is shown.</p> : null}
       </TooltipContent>

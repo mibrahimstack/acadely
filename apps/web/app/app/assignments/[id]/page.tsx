@@ -2,14 +2,16 @@ import {
   getAssignment,
   getAssignmentAnalysis,
   getAssignmentPlan,
+  listAssignmentConflicts,
   listAssignmentDocuments,
   listAssignmentVersions,
+  listClaimsByIds,
 } from "@acadely/database";
 import { ObjectId } from "mongodb";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { assignmentDetail, historyEntries } from "@/features/app/assignment-views";
+import { assignmentDetail, conflictViews, historyEntries } from "@/features/app/assignment-views";
 import { getAssignmentsData, getLiveContext } from "@/features/app/live-context";
 import { AssignmentDetailView } from "@/features/assignments/detail/assignment-detail-view";
 import { DetailSkeleton } from "@/features/workspace/skeletons";
@@ -32,13 +34,20 @@ async function AssignmentDetailPage({ params }: { params: Promise<{ id: string }
   const assignmentId = new ObjectId(id);
   const doc = await getAssignment(db, user._id, assignmentId);
   if (!doc) notFound();
-  const [versions, documents, analysis, plan] = await Promise.all([
+  const [versions, documents, analysis, plan, conflictDocs] = await Promise.all([
     listAssignmentVersions(db, user._id, assignmentId),
     listAssignmentDocuments(db, user._id, assignmentId),
     getAssignmentAnalysis(db, user._id, assignmentId),
     getAssignmentPlan(db, user._id, assignmentId),
+    listAssignmentConflicts(db, user._id, assignmentId),
   ]);
-  const detail = assignmentDetail(doc, { documents, analysis, plan });
+  const claims = await listClaimsByIds(
+    db,
+    user._id,
+    conflictDocs.flatMap((c) => (c.claimId ? [c.claimId] : [])),
+  );
+  const conflicts = conflictViews(conflictDocs, claims, timezone);
+  const detail = assignmentDetail(doc, { documents, analysis, plan, conflicts });
   return (
     <AssignmentDetailView
       key={detail.id}

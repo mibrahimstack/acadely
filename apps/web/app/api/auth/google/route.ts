@@ -7,7 +7,7 @@ import { checkRateLimit, clientIp, limits } from "@/lib/server/rate-limit";
 import { getOptionalUser } from "@/lib/server/session";
 
 /**
- * GET /api/auth/google?intent=signin|reconnect&returnTo=/app/...
+ * GET /api/auth/google?intent=signin|reconnect|connect_gmail&returnTo=/app/...
  * Starts Google OAuth: stores state, nonce and the PKCE verifier (encrypted), binds the
  * attempt to this browser with a short-lived cookie, and redirects to Google.
  */
@@ -20,10 +20,10 @@ export async function GET(request: NextRequest) {
   const config = authConfig();
   if (!config.configured) return signin("not_configured");
 
-  const intent =
-    request.nextUrl.searchParams.get("intent") === "reconnect" ? "reconnect" : "signin";
-  const current = intent === "reconnect" ? await getOptionalUser() : null;
-  if (intent === "reconnect" && !current) return signin("state_invalid");
+  const requested = request.nextUrl.searchParams.get("intent");
+  const intent = requested === "reconnect" || requested === "connect_gmail" ? requested : "signin";
+  const current = intent !== "signin" ? await getOptionalUser() : null;
+  if (intent !== "signin" && !current) return signin("state_invalid");
 
   const { url, browserBinding } = await startSignIn({
     db: await appDb(),
@@ -31,10 +31,13 @@ export async function GET(request: NextRequest) {
     google: config.google,
     purpose: intent,
     userId: current?.user._id ?? null,
-    returnTo: request.nextUrl.searchParams.get("returnTo"),
+    returnTo:
+      request.nextUrl.searchParams.get("returnTo") ??
+      (intent === "connect_gmail" ? "/app/settings" : null),
     ...(current?.account?.email ? { loginHint: current.account.email } : {}),
     // Reconnecting after the refresh token was lost needs fresh consent to get a new one.
-    forceConsent: intent === "reconnect",
+    // Connecting Gmail also asks for consent, so the stored refresh token covers Gmail too.
+    forceConsent: intent !== "signin",
   });
   const res = NextResponse.redirect(url);
   res.cookies.set(OAUTH_BINDING_COOKIE, browserBinding, oauthBindingCookieOptions());

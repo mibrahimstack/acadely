@@ -1,13 +1,26 @@
+import { createAiEngineClient } from "@acadely/ai-client";
 import { getDb } from "@acadely/database";
-import { ClassroomClient, createOAuthClient, refreshAccessToken } from "@acadely/google";
-import { bullConnection, queueNames, syncJobNames, type ClassroomSyncJob } from "@acadely/queue";
+import {
+  ClassroomClient,
+  createOAuthClient,
+  GmailClient,
+  refreshAccessToken,
+} from "@acadely/google";
+import {
+  bullConnection,
+  queueNames,
+  syncJobNames,
+  type ClassroomSyncJob,
+  type GmailScanJob,
+} from "@acadely/queue";
 import { parseKeyring } from "@acadely/security";
 import { UnrecoverableError, Worker, type Job } from "bullmq";
 import type { WorkerEnv } from "../config";
 import type { Logger } from "../logger";
 import { runClassroomSync } from "../processors/classroom-sync";
+import { runGmailScan } from "../processors/gmail-scan";
 
-const ACCEPTED_JOBS: string[] = [syncJobNames.classroom, syncJobNames.legacyCourses];
+const CLASSROOM_JOBS: string[] = [syncJobNames.classroom, syncJobNames.legacyCourses];
 
 /**
  * Consumes the `sync` queue. Returns null (and logs why) when Google sign-in isn't
@@ -17,7 +30,7 @@ export function startSyncWorker(
   env: WorkerEnv,
   log: Logger,
   onSynced: (userId: string) => Promise<void>,
-): Worker<ClassroomSyncJob> | null {
+): Worker<ClassroomSyncJob | GmailScanJob> | null {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.TOKEN_ENCRYPTION_KEYS) {
     log.warn(
       "sync worker not started: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEYS are required",
@@ -31,10 +44,37 @@ export function startSyncWorker(
     redirectUri: new URL("/api/auth/google/callback", env.APP_URL).toString(),
   });
   const classroom = (accessToken: string) => new ClassroomClient({ accessToken });
+  const gmail = (accessToken: string) => new GmailClient({ accessToken });
+  const engine = createAiEngineClient({ baseUrl: env.AI_ENGINE_URL, token: env.AI_ENGINE_TOKEN });
 
-  const processor = async (job: Job<ClassroomSyncJob>) => {
-    if (!ACCEPTED_JOBS.includes(job.name))
+  const gmailProcessor = async (job: Job<GmailScanJob>) => {
+    const startedAt = Date.now();
+    const outcome = await runGmailScan(job.data, {
+      db: await getDb(env.MONGODB_URI, env.MONGODB_DB),
+      keyring,
+      refreshAccessToken: (rt) => refreshAccessToken(oauth, rt),
+      listMessageIds: (at, q) => gmail(at).listMessageIds(q),
+      getMessage: (at, id) => gmail(at).getMessage(id),
+      extract: (req) => engine.emailDeadlines(req),
+    });
+    // Ids, counts and categories only: never addresses, subjects or text.
+    log.info(
+      { jobId: job.id, userId: job.data.userId, ms: Date.now() - startedAt, ...outcome },
+      "gmail scan finished",
+    );
+    if (outcome.status === "failed_retryable")
+      throw new Error(`Retryable gmail scan failure: ${outcome.category}`);
+    return outcome;
+  };
+
+  const processor = async (job: Job<ClassroomSyncJob | GmailScanJob>) => {
+    if (job.name === syncJobNames.gmail) return gmailProcessor(job as Job<GmailScanJob>);
+    if (!CLASSROOM_JOBS.includes(job.name))
       throw new UnrecoverableError(`Unknown sync job: ${job.name}`);
+    return classroomProcessor(job as Job<ClassroomSyncJob>);
+  };
+
+  const classroomProcessor = async (job: Job<ClassroomSyncJob>) => {
     const startedAt = Date.now();
     const outcome = await runClassroomSync(job.data, {
       db: await getDb(env.MONGODB_URI, env.MONGODB_DB),
@@ -76,7 +116,7 @@ export function startSyncWorker(
     return outcome;
   };
 
-  const worker = new Worker<ClassroomSyncJob>(queueNames.sync, processor, {
+  const worker = new Worker<ClassroomSyncJob | GmailScanJob>(queueNames.sync, processor, {
     connection: bullConnection(env.REDIS_URL),
     concurrency: 4,
   });

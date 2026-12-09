@@ -130,7 +130,41 @@ export const collections = {
     name: "conflicts",
     userScoped: true,
     required: ["userId", "assignmentId", "field", "status"],
-    indexes: [{ key: { userId: 1, assignmentId: 1, status: 1 }, name: "user_assignment_status" }],
+    indexes: [
+      { key: { userId: 1, assignmentId: 1, status: 1 }, name: "user_assignment_status" },
+      // Phase 9: one conflict per email claim per Classroom due date (rescans can't duplicate).
+      {
+        key: { userId: 1, claimId: 1, classroomDueKey: 1 },
+        unique: true,
+        partialFilterExpression: { claimId: { $exists: true } },
+        name: "user_claim_due_unique",
+      },
+    ],
+  }),
+  emailMessages: spec({
+    name: "emailMessages",
+    userScoped: true,
+    required: ["userId", "providerMessageId", "outcome", "processedAt"],
+    indexes: [
+      {
+        key: { userId: 1, providerMessageId: 1 },
+        unique: true,
+        name: "user_message_unique",
+      },
+    ],
+  }),
+  deadlineClaims: spec({
+    name: "deadlineClaims",
+    userScoped: true,
+    required: ["userId", "assignmentId", "emailMessageId", "date", "createdAt"],
+    indexes: [
+      {
+        key: { userId: 1, emailMessageId: 1, assignmentId: 1 },
+        unique: true,
+        name: "user_message_assignment_unique",
+      },
+      { key: { userId: 1, assignmentId: 1, receivedAt: -1 }, name: "user_assignment_received" },
+    ],
   }),
   agentTasks: spec({
     name: "agentTasks",

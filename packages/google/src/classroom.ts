@@ -219,7 +219,7 @@ export class ClassroomClient {
 }
 
 /** Google's machine-readable error reason, e.g. "SERVICE_DISABLED". Body text is not kept. */
-async function readReason(res: Response): Promise<string | null> {
+export async function readReason(res: Response): Promise<string | null> {
   try {
     const body = (await res.json()) as {
       error?: { status?: string; details?: { reason?: string }[] };

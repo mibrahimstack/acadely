@@ -38,13 +38,13 @@ Status: **Phase 0 specification**. No endpoint exists yet. Zod schemas in `packa
 ## Authentication (✅ implemented, Phase 3)
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/api/auth/google` | `?intent=signin\|reconnect&returnTo=/app/...` | `307` to Google. Sets the `acadely_oauth` browser-binding cookie (HttpOnly, 10 min, path `/api/auth`). Not configured → `307 /signin?error=not_configured`. Rate limited per IP (20/min). `returnTo` must start with `/app/` (no open redirects). |
+| GET | `/api/auth/google` | `?intent=signin\|reconnect\|connect_gmail&returnTo=/app/...` | `307` to Google. Sets the `acadely_oauth` browser-binding cookie (HttpOnly, 10 min, path `/api/auth`). Not configured → `307 /signin?error=not_configured`. Rate limited per IP (20/min). `returnTo` must start with `/app/` (no open redirects). |
 | GET | `/api/auth/google/callback` | `?code&state` (or `?error`) | Success: `307` to `returnTo`, setting `acadely_session` (HttpOnly) and `acadely_csrf`. Failure: `307 /signin?error=<code>`, where `<code>` is a Google error category or `state_invalid`, `email_unverified`, `account_mismatch`, `account_conflict`, `not_configured`, `too_many_requests`. |
 | POST | `/api/auth/logout` | — (CSRF) | `204`. Deletes the server-side session. |
 | POST | `/api/auth/disconnect` | — (CSRF) | `200 { connection, revokedAtGoogle }`. Revokes at Google, **then** deletes stored tokens. If Google is unreachable: `502`, and nothing is deleted. |
 | GET | `/api/auth/session` | — | `200 { user: { id, name, email, image, timezone, preferences }, connection: { provider, email, status, capabilities, grantedScopes, lastErrorCategory, connectedAt } \| null }`. Token fields are never included. |
 
-Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Phases 9 and 5.
+`intent=connect_gmail` *(✅ P9)* needs a session, asks for `gmail.readonly` with incremental authorization and returns to `/app/settings`; failures go to `/app/settings?gmailError=<code>#gmail` (the student stays signed in). After success a Gmail scan is queued. Drive (`connect_drive`) is not built.
 
 ## Courses (✅ list + sync implemented, Phase 3)
 | Method | Path | Notes |
@@ -58,7 +58,7 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/assignments` | `{ items: Assignment[], nextCursor: null }`, all of the student's assignments. Filtering and sorting happen client-side for now; server-side filters come when lists grow. |
-| GET | `/api/assignments/:id` | Assignment + `originalDescription` + `attachments`. `404` if unknown **or owned by another student** (no existence leak). `analysis`, `tasks` and `conflicts` stay empty until Phases 5–6. |
+| GET | `/api/assignments/:id` | Assignment + `originalDescription` + `attachments`. `404` if unknown **or owned by another student** (no existence leak). `conflicts` *(P9)*: email/Classroom due-date conflicts, candidate 0 Classroom's value and candidate 1 the email's, each with its source and quote. `due` is the effective deadline (a date the student chose from an email, while it applies). |
 | GET | `/api/assignments/:id/versions` | `{ items: [{ version, contentHash, retrievedAt, providerUpdatedAt, diff }] }`, newest first. The raw payload is omitted. |
 | POST | `/api/assignments/sync` | Alias of `POST /api/courses/sync` (one sync covers courses and coursework). `202`. |
 | GET | `/api/assignments/:id/analysis` | ✅ P5. `{ run, analysis, verificationStatus }`. `run`: the latest run `{ id, status, problem, createdAt, finishedAt }` with status queued, running, completed or failed (`problem` is a plain-language reason, never model output). `analysis`: the latest completed one (verified requirements with evidence, ambiguities, missing fields, checks, injection warning, `stale` when the assignment changed since), or `null`. The UI polls this while a run is active. |
@@ -66,7 +66,7 @@ Gmail and Drive connections (`intent=connect_gmail|connect_drive`) arrive in Pha
 | GET | `/api/assignments/:id/documents` | ✅ P5. `{ items: Attachment[] }`, files the student shared for this assignment. |
 | POST | `/api/assignments/:id/documents` | ✅ P5. multipart `file`. PDF, DOCX or TXT detected from the bytes; ≤ 20 MB; ≤ 10 per assignment. `201 Attachment`. `409` duplicate or limit reached; `413` too large; `415` unreadable (reason in `message`, nothing saved); `502` AI engine unavailable (nothing saved). Rate limit 20/min. |
 | POST | `/api/assignments/:id/clarifications` | Phase 5. `{ field, value, note }` → stored as `student_clarification` evidence. |
-| POST | `/api/conflicts/:id/resolve` | Phase 9 (Gmail vs. Classroom) |
+| POST | `/api/conflicts/:id/resolve` | ✅ P9. (CSRF) `{ choice: "classroom" \| "email" }` → `{ conflict: { id, status, choice } }`. `404` if unknown or another student's; `409 CONFLICT` if already decided, or if Classroom's due date changed since the conflict was found. Choosing `email` makes the email's date the working deadline while Classroom keeps the date compared; Classroom data is never changed. Audited (`conflict.resolved`). |
 
 ### Assignment (response shape, abridged)
 ```ts
@@ -119,6 +119,13 @@ Not built in Phase 7: regenerate, feedback, and the opt-in "general knowledge" b
 | POST | `/api/settings/detected-timezone` | (CSRF) `{ timezone }` (valid IANA zone) → `204`. Sent by the workspace once per tab session; doesn't change the zone chosen in Settings. |
 
 Notifications are created only by the worker (`docs/architecture.md` §3.5); there is no endpoint that creates one. The menu polls `GET /api/notifications` every 60 s and on window focus.
+
+## Gmail (✅ Phase 9, opt-in)
+| Method | Path | Notes |
+|---|---|---|
+| PUT | `/api/gmail/settings` | (CSRF) `{ enabled, domains[] }`: up to 5 domains (lower-cased, a leading `@` dropped, duplicates removed); turning it on needs at least one. Turning on needs Google connected (`422 INTEGRATION_NOT_CONNECTED`) and Gmail granted (`422 SCOPE_NOT_GRANTED`). `200 { gmail }`; queues a scan when on. Audited (domain count only). |
+| POST | `/api/gmail/scan` | (CSRF) `202 { queued: true }`, deduplicated per minute; `422` when checks are off. |
+| DELETE | `/api/gmail/data` | (CSRF) Turns checks off; deletes email records, claims, email conflicts and deadlines chosen from email. `200 { deleted: { emailMessages, deadlineClaims, conflicts, chosenDeadlines } }`. Google's grant stays until Disconnect. |
 
 ## Activity (Phase 6: not built yet; activity appears on the dashboard, including `plan.*` and `approval.*` entries)
 | GET | `/api/activity` | Audit log, `?actor=student\|agent\|system` |

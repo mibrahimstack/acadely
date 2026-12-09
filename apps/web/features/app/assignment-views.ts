@@ -7,6 +7,8 @@ import type {
   AssignmentDoc,
   AuditLogDoc,
   CourseDoc,
+  DeadlineClaimDoc,
+  DeadlineConflictDoc,
   DocumentDoc,
   SourceEvidenceDoc,
   SourceVersionDoc,
@@ -21,11 +23,13 @@ import type {
   Evidence,
   AssignmentSummary,
   AttachmentSummary,
+  Conflict,
   CourseSummary,
   DueDate,
   PlanRun,
   PlanTask,
 } from "@acadely/shared-types";
+import { effectiveDue } from "@acadely/database";
 import type { HistoryEntry } from "@/features/assignments/detail/history-panel";
 import { formatDue } from "@/lib/time/deadline";
 
@@ -33,8 +37,8 @@ import { formatDue } from "@/lib/time/deadline";
  * Database documents → the view models the shared feature components render.
  * Nothing is added here that the source didn't provide. Analysis results appear only from a
  * stored analysis whose every requirement quotes its source; tasks only from a stored plan
- * built from those requirements (no time estimates); conflicts (later phases) stay empty
- * rather than being filled with guesses.
+ * built from those requirements (no time estimates); conflicts only from a stored email
+ * claim whose quotes were verified against the email (Phase 9).
  */
 
 /** Distinct, accessible course colors, assigned deterministically from the Classroom id. */
@@ -81,7 +85,9 @@ export function assignmentSummary(
     id: a._id.toHexString(),
     courseId: a.courseId.toHexString(),
     title: a.title,
-    due: dueView(a.due),
+    // The deadline the student works to: Classroom's, unless they chose an email's date in a
+    // conflict (and Classroom still shows the date they decided against).
+    due: dueView(effectiveDue(a)),
     status: a.status,
     verificationStatus: a.verificationStatus,
     sourceStatus: a.sourceStatus,
@@ -207,6 +213,8 @@ export interface DetailExtras {
   documents?: Omit<DocumentDoc, "extractedText">[];
   analysis?: { latestRun: AssignmentAnalysisDoc | null; completed: StoredAnalysis | null };
   plan?: StoredPlan;
+  /** Built by `conflictViews` (needs the student's time zone). */
+  conflicts?: Conflict[];
 }
 
 /** The stored plan: current tasks, the latest run and its approval request. */
@@ -336,7 +344,7 @@ export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): A
     analysisRun: analysisRunView(extras.analysis?.latestRun ?? null),
     planRun: plan ? planRunView(plan.execution, plan.approval) : null,
     planStale: plan ? planIsStale(plan, completed ? completed.run._id.toHexString() : null) : false,
-    conflicts: [],
+    conflicts: extras.conflicts ?? [],
     tasks,
   };
 }
@@ -532,4 +540,81 @@ export function activityEntries(
     });
   }
   return out;
+}
+
+function formatStoredDue(d: StoredDue, tz: string): string {
+  if (d.instant)
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(new Date(d.instant));
+  return formatCalendarDay(d.date);
+}
+
+function formatCalendarDay(date: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/**
+ * Email/Classroom deadline conflicts (Phase 9) as the conflict panel shows them. Candidate 0
+ * is always Classroom's value, candidate 1 the email's, each with the text it came from.
+ */
+export function conflictViews(
+  conflicts: DeadlineConflictDoc[],
+  claims: DeadlineClaimDoc[],
+  tz: string,
+): Conflict[] {
+  const byId = new Map(claims.map((c) => [c._id.toHexString(), c]));
+  return conflicts.flatMap((c): Conflict[] => {
+    const claim = c.claimId ? byId.get(c.claimId.toHexString()) : undefined;
+    if (!claim || c.status === "superseded") return [];
+    const id = c._id.toHexString();
+    const classroomValue = c.classroomDue ? formatStoredDue(c.classroomDue, tz) : "No due date";
+    return [
+      {
+        id,
+        field: "due",
+        label: "Due date",
+        status: c.status === "open" ? "open" : "resolved",
+        candidates: [
+          {
+            value: classroomValue,
+            sourceLabel: "Google Classroom due date",
+            evidence: {
+              id: `${id}-classroom`,
+              sourceLabel: "Google Classroom due date",
+              quote: classroomValue,
+              charStart: 0,
+              charEnd: classroomValue.length,
+              page: null,
+            },
+          },
+          {
+            value: formatCalendarDay(claim.date),
+            sourceLabel: `Email from ${claim.senderAddress ?? "your school"}, received ${formatCalendarDay(claim.receivedAt.toISOString().slice(0, 10))}`,
+            evidence: {
+              id: `${id}-email`,
+              sourceLabel: "Email",
+              quote: claim.deadlineQuote,
+              charStart: 0,
+              charEnd: claim.deadlineQuote.length,
+              page: null,
+            },
+          },
+        ],
+      },
+    ];
+  });
 }

@@ -4,3 +4,4 @@ export * from "./normalize";
 export * from "./normalize-coursework";
 export * from "./oauth";
 export * from "./scopes";
+export * from "./gmail";

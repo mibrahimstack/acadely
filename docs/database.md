@@ -19,6 +19,7 @@ The collections from the project brief are kept. The **additional** collections 
 |---|---|---|
 | name, email, profileImage | string | From the Google ID token. `email` is unique. |
 | timezone | string (IANA)? | Set when the student saves Settings. `null` until then; pages use the browser's zone from a cookie. Never guessed server-side. |
+| gmail | object? | *(✅ P9)* `{ enabled, domains[] (≤ 5, lower-case), lookbackDays: 30, updatedAt, lastScan: { at, status: succeeded\|failed\|skipped, errorCategory, counts } \| null }`. Absent until the student saves the Gmail card. |
 | detectedTimezone | string (IANA)? | *(✅ P8)* The zone the browser last reported (`POST /api/settings/detected-timezone`). Background jobs use `timezone ?? detectedTimezone`; with neither, date-only reminders and the daily summary wait. |
 | preferences | object | `{ notifications: {...}, ai: { provider, model }, demoMode: false, theme }` |
 | createdAt, updatedAt | Date | |
@@ -31,7 +32,7 @@ Indexes: `{ email: 1 }` unique.
 Indexes: `{ sessionHash: 1 }` unique; `{ expiresAt: 1 }` TTL. Expiry is also checked on every lookup.
 
 ### ➕ oauthStates *(✅ P3)*
-`stateHash`, `browserBindingHash`, `codeVerifierEnc` (AES-GCM), `nonce`, `purpose` (`signin` | `reconnect`; `connect_gmail` and `connect_drive` come later), `userId` (for reconnect), `returnTo`, `createdAt`.
+`stateHash`, `browserBindingHash`, `codeVerifierEnc` (AES-GCM), `nonce`, `purpose` (`signin` | `reconnect` | `connect_gmail` *(P9)*; `connect_drive` later), `userId` (for reconnect and connect_gmail: the callback must return the same user), `returnTo`, `createdAt`.
 Indexes: `{ stateHash: 1 }` unique; `{ createdAt: 1 }` TTL 600 s. Consumed with `findOneAndDelete` (single use, even when the binding check then fails), and the 10-minute age is checked explicitly.
 
 ### connectedAccounts
@@ -108,8 +109,19 @@ Indexes: `{ userId: 1, sourceId: 1 }`.
 One per analysis run: `assignmentId`, `userId`, `sourceVersionId` and `sourceVersion` (the version it read), `trigger` (student or sync), `runStatus` (queued, running, completed, failed), `active: true` only while queued or running, `outcome` (analyzed, needs_clarification, validation_failed), `model` (Ollama tag), `promptVersion`, `sources[]` (`{ sourceId, sourceType, label, contentHash, chars }`: exactly what was read), `unreadAttachments[]`, `ambiguities[]` (`{ question, evidenceId }`), `deadlineEvidenceIds[]`, `missingFields[]`, `validation[]` (`{ name, status, detail }`), `injectionFindings[]`, `proposedCount`, `rejectedCount`, `durationMs`, `errorCategory` (category only), `createdAt`, `startedAt`, `finishedAt`.
 Indexes: `{ assignmentId: 1, createdAt: -1 }`; `{ userId: 1, assignmentId: 1, runStatus: 1 }`; `{ assignmentId: 1 }` **unique, partial on `active: true`**, so a second request while one runs returns the same run instead of starting another.
 
-### ➕ conflicts
-`userId`, `assignmentId`, `field`, `candidates` (`[{ value, evidenceId, sourceType }]`), `status` (`open` \| `resolved`), `resolution` (`{ chosenCandidate | customValue, resolvedBy: "student", resolvedAt }`).
+### ➕ conflicts *(✅ P9: email vs. Classroom due dates)*
+`userId`, `assignmentId`, `field: "due"`, `claimId` (the email claim), `classroomDue` (Classroom's value when found, or null), `classroomDueKey` (`none`, the instant, or `date-YYYY-MM-DD`), `emailDate` (YYYY-MM-DD), `status` (`open` \| `resolved` \| `superseded`), `resolution` (`{ choice: classroom|email, resolvedBy: "student", resolvedAt }` or null), `createdAt`, `updatedAt`. Superseded conflicts are kept, never deleted, until the student deletes email data.
+Indexes: `{ userId: 1, claimId: 1, classroomDueKey: 1 }` unique, partial where `claimId` exists (one conflict per claim and Classroom value, however many scans run).
+
+### ➕ emailMessages *(✅ P9)*
+One per Gmail message processed: `userId`, `provider: "gmail"`, `providerMessageId`, `threadId`, `receivedAt`, `senderAddress`, `subject` (**only** when a deadline was found, else null), `outcome` (`deadline_found` \| `no_deadline` \| `no_date` \| `sender_mismatch`), `claimCount`, `model`, `promptVersion`, `processedAt`. Never the body.
+Indexes: `{ userId: 1, providerMessageId: 1 }` unique (a message is processed once).
+
+### ➕ deadlineClaims *(✅ P9)*
+A verified deadline stated in an email: `userId`, `assignmentId`, `emailMessageId`, `providerMessageId`, `senderAddress`, `receivedAt`, `assignmentQuote` (the assignment's name as written in the email), `deadlineQuote` (the sentence with the date), `date` (YYYY-MM-DD), `createdAt`.
+Indexes: `{ userId: 1, emailMessageId: 1, assignmentId: 1 }` unique; `{ userId: 1, assignmentId: 1, receivedAt: -1 }` (newest claim per assignment).
+
+`assignments.studentDue` *(✅ P9)*: `{ due (date-only, origin student_provided), conflictId, classroomDueKey } | null`, set when the student chooses an email's date. Effective deadline = `studentDue.due` while `classroomDueKey` equals the assignment's current Classroom due key, else Classroom's (`effectiveDue` in `packages/database`).
 
 ### agentTasks *(✅ P6)*
 `userId`, `assignmentId`, `executionId` (the run that wrote it), `analysisId` (the analysis it was planned from), `planVersion`, `order`, `title`, `requirementIds` (verified requirements it works toward), `dependsOn` (earlier task ids only, so no cycles), `taskType` (`required`: cites at least one verified requirement; `suggestion`: labelled optional), `origin` (`model` \| `coverage`: added by code for a requirement the model left out), `generatedBy` (`agent`), `status` (`todo` \| `in_progress` \| `done` \| `skipped`), `createdAt`, `updatedAt`, `completedAt`.
@@ -134,6 +146,7 @@ Indexes: `{ userId: 1, idempotencyKey: 1 }` unique (duplicate prevention); `{ us
 
 | Type | Key | So that |
 |---|---|---|
+| review_required *(P9)* | `deadline_conflict:{conflictId}` | One alert per conflict that needs a decision |
 | deadline_reminder | `deadline_reminder:{assignmentId}:{instant or date-YYYY-MM-DD}:{lead}h` | A moved deadline (or a new lead time) gets its own reminder; the same one never repeats |
 | deadline_changed | `deadline_changed:{assignmentId}:v{sourceVersion}` | One alert per recorded change |
 | assignment_detected | `assignment_detected:{assignmentId}` | Once per assignment |

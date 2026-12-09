@@ -2,6 +2,8 @@ import { closeMongo, ensureDatabase, getDb, pingMongo } from "@acadely/database"
 import {
   bullConnection,
   defaultJobOptions,
+  gmailJobId,
+  gmailJobOptions,
   indexJobId,
   indexJobNames,
   indexJobOptions,
@@ -15,6 +17,7 @@ import {
   syncJobNames,
   syncJobOptions,
   type ClassroomSyncJob,
+  type GmailScanJob,
   type IndexJob,
   type NotificationScanJob,
 } from "@acadely/queue";
@@ -66,7 +69,7 @@ const maintenanceQueue = new Queue(queueNames.maintenance, { connection, default
 maintenanceQueue.on("error", (err) => logConnectionError("queue", err));
 
 // Producer for scheduled syncs (the web app enqueues sign-in / "Sync now" syncs itself).
-const syncQueue = new Queue<ClassroomSyncJob>(queueNames.sync, { connection });
+const syncQueue = new Queue<ClassroomSyncJob | GmailScanJob>(queueNames.sync, { connection });
 syncQueue.on("error", (err) => logConnectionError("sync-queue", err));
 
 // After a sync stores new content, its passages are (re)indexed for the assistant.
@@ -94,9 +97,20 @@ const enqueueScan = async (userId: string) => {
   );
 };
 
+// Phase 9: after each Classroom sync, check school email (the job skips students who haven't
+// turned Gmail on), so conflicts are compared against the freshest Classroom dates.
+const enqueueGmail = async (userId: string) => {
+  await syncQueue.add(
+    syncJobNames.gmail,
+    { userId },
+    { ...gmailJobOptions, jobId: gmailJobId(userId) },
+  );
+};
+
 const syncWorker = startSyncWorker(env, log, async (userId) => {
   await enqueueIndex(userId);
   await enqueueScan(userId);
+  await enqueueGmail(userId);
 });
 syncWorker?.on("error", (err) => logConnectionError("sync-worker", err));
 

@@ -274,3 +274,27 @@
 - Unit: 33 time-rule tests (DST, skipped midnight, date line, messages, summary). Integration on real MongoDB: 9 scan tests including the simulated-week replay (exactly 12 notifications, no duplicates, under parallel and repeated scans and a replayed sync), and 3 repository tests (20 concurrent inserts → 1).
 - **Found while testing:** the Phase 6 E2E test "progress is saved" failed 3 times out of 3. Ticking a task and reloading at once cancelled the save request, so the tick was lost (the race noted under Phase 6; the workspace's extra requests on load made it reproducible). Fixed in the app, not the test: task ticks are sent with `keepalive`, so the browser finishes them after the page unloads. 5 out of 5 runs passed afterwards.
 - **Real account:** after the restart the browser zone (Asia/Karachi) was stored and the scheduled scan ran: `{"reminders":0,"changes":0,"detected":0,"summary":0}, needsTimezone 0`. That is the correct result for the data: the only deadline change in the last week is on work already turned in, the next open deadline is more than 7 days away (so its 24-hour reminder isn't due), and the scan ran before 07:00 local time, so no summary yet.
+
+## 2026-12-10: Phase 9, Gmail deadlines and conflicts
+**Done**
+- **Google package:** `GmailClient` (list ids with paging and a cap, get messages with retries and error categories), query building, sender-domain check, body extraction (`packages/google/src/gmail.ts`).
+- **Sign-in:** `intent=connect_gmail` with incremental authorization and forced consent; the callback requires the same account and returns to Settings on failure.
+- **AI engine:** `POST /v1/email/deadlines` (prompt `email-v3`), verification in code (docs/architecture.md §3.6), a 16-email synthetic evaluation with a runner and scorer.
+- **Worker:** `sync-gmail` job on the `sync` queue (after each Classroom sync, on settings save, on Check now); reconcile of email claims with Classroom into conflicts and a `review_required` notification; reminders and summaries use the deadline the student chose.
+- **Database:** Gmail settings on the user; `emailMessages`, `deadlineClaims`; `conflicts` with a unique key per claim and Classroom value; `assignments.studentDue` and `effectiveDue`.
+- **Web:** Settings card (connect, domains, check now, delete email data, last check, open conflicts); live conflicts on the assignment page with both sources; `PUT /api/gmail/settings`, `POST /api/gmail/scan`, `DELETE /api/gmail/data`, `POST /api/conflicts/:id/resolve`.
+
+**Decisions**
+- **School domains only, 30 days** (the student's choice). The sender's domain is checked in code because Google's docs don't define how `from:` matches a bare domain; a lookalike domain (`uni.edu.evil.com`) is recorded and never sent to the model.
+- **No bodies stored.** Only ids, sender, date, outcome, and for a message with a deadline the subject and two quotes. A failed engine call stores nothing, so the message is retried.
+- **The email must name the assignment; code decides which.** The first prompt asked the model to quote the name; it copied names from the list instead (recall 0.09). Code now finds the name in the email (nearest assignment name before the date in the sentence, or the subject when it names exactly one). That also refuses "Lab 4 (not Lab 3) is due …", accepting a miss over a wrong date.
+- **Letters label the list.** With numbers, the model picked item 3 for "Lab 3".
+- **A deadline from email never applies itself.** It can only open a conflict. The student's choice of the email's date applies only while Classroom still shows the date they decided against; when Classroom changes, Classroom applies again and the comparison restarts. Classroom data is never modified.
+- **Classroom with no due date vs. an email with one is a conflict**, not an automatic fill-in: the student confirms.
+- **Delete email data keeps Google's grant.** Revoking only Gmail isn't possible with one token; Disconnect revokes everything.
+
+**Verified**
+- Unit: Gmail client 9; engine 117 (19 email, 2 evaluation). Integration (real MongoDB): Gmail scan 7. E2E: 2 Phase 9 tests.
+- **Email evaluation** (granite4.2:3b, CPU): v1 7/16 exact, recall 0.09; v2 12/16, 0.64; v3 15/16, precision 1.0, recall 0.909; no claims on any negative, none from the injected line. The same cases guided the prompt changes, so v3 is optimistic.
+- **Not verified with a real mailbox:** the Gmail API isn't enabled in the Cloud project yet (docs/google-integration.md §4 step 2a). Docker Desktop had stopped during the pause; it was restarted to run the integration tests.
+

@@ -76,11 +76,19 @@ Classroom attachments are Drive files. Reading their content requires Drive acce
 - **Rejected: `drive.readonly`.** It is a *restricted* scope covering the whole Drive, which is far broader than needed and triggers a security assessment.
 - Consequence: an attachment the student has not shared is shown as **"Not accessible — share this file to include it in analysis"**. Its content is never guessed from the title. Whether `drive.file` plus Picker can open files owned by the teacher and shared through Classroom is **unverified** and is tested in Phase 3. Fallback: the student uploads the file manually.
 
-### 2.4 Gmail — optional, separate, off by default
+### 2.4 Gmail — optional, separate, off by default *(✅ Phase 9)*
 - The narrowest scope that allows reading message bodies is `gmail.readonly`, which Google classifies as **restricted**. `gmail.metadata` is also restricted and exposes no bodies.
 - Restricted-scope data stored on or transmitted through our server requires **Google verification and an annual third-party security assessment (CASA)** in production. Apps left in "Testing" publishing status are limited to listed test users (up to 100) and are not subject to verification. See Google's restricted-scope verification docs.
 - **Plan:** Gmail ships as an opt-in feature. It works for test users in development. Production availability depends on completing verification, which is documented as a deployment prerequisite and not assumed.
 - Server-side Gmail queries are narrow (for example, from domains the student marks as their institution, or a label the student chooses). Only matched messages are stored, and only as evidence excerpts. Full mailboxes are never stored.
+
+**As built (Phase 9):**
+- **Connecting** is a separate consent: **Settings → School email → Connect Gmail** goes to `GET /api/auth/google?intent=connect_gmail`, which asks for `openid email profile gmail.readonly` with `include_granted_scopes=true` (incremental authorization: earlier Classroom grants are kept) and `prompt=consent` (so the stored refresh token covers Gmail). Google must return the same account the student is signed in with (`account_mismatch` otherwise). A failure returns to Settings with the reason; the student stays signed in.
+- **What is read:** `messages.list` with `q = newer_than:30d -from:me from:<domain>` (several domains: `{from:a from:b}`, braces meaning OR in Gmail search), at most 300 ids per scan; then `messages.get?format=full` for at most 20 messages not seen before per scan (the rest wait for the next scan). Gmail search only narrows the listing: the `From` address is parsed and its domain checked in code (the domain or a subdomain of it), because Google's documentation doesn't say how `from:` matches a bare domain. A message from another domain is recorded as `sender_mismatch` and never sent to the model.
+- **Bodies:** the first inline `text/plain` part, else the first `text/html` part converted to text; attachments are skipped. `body.data` is decoded accepting both base64 alphabets (the docs say base64url; tests cover both).
+- **What is stored** (`emailMessages`, `deadlineClaims`): message id, thread id, sender address, received time, the outcome, the model and prompt version; for a message with a verified deadline also its subject, the sentence that states the deadline and the name of the assignment as written in the email. **Bodies are never stored**, and nothing is stored for a message whose engine call failed, so it is retried.
+- **Turning it off:** **Delete email data** (`DELETE /api/gmail/data`) turns checks off and deletes every email record, claim, email conflict and any deadline chosen from an email. Google's grant stays until **Disconnect** (which revokes the whole token) or the student removes Acadely in their Google account.
+- **Not verified on a real mailbox yet:** it needs the Gmail API enabled and the scope added in the Cloud project (§4 step 2a).
 
 ### 2.5 Push notifications (future)
 `registrations.create` requires `classroom.push-notifications`. Feed types: `DOMAIN_ROSTER_CHANGES`, `COURSE_ROSTER_CHANGES`, `COURSE_WORK_CHANGES` (per course). Delivery goes to a Cloud Pub/Sub topic, and `classroom-notifications@system.gserviceaccount.com` must be granted publish permission. **Not implemented in v1.** Periodic sync is the source of truth, and push would only trigger earlier syncs.
@@ -93,6 +101,7 @@ Classroom scopes are expected to be **sensitive**. Production use beyond test us
 ## 4. Manual Google Cloud setup (done once by the developer)
 1. Create a Google Cloud project at https://console.cloud.google.com.
 2. **APIs & Services → Library:** enable **Google Classroom API**. Drive API and Picker API are needed for attachments (Phase 5); Gmail API only for Phase 9.
+   2a. **(Phase 9, optional)** Enable the **Gmail API**, then under **Google Auth Platform → Data access → Add or remove scopes** add `https://www.googleapis.com/auth/gmail.readonly` (it is listed as *restricted*). Keep the app in **Testing**: test users can use it without verification. Without the API enabled, scans fail with `permission_denied` and Settings says so.
 3. **OAuth consent screen** (Google Auth Platform):
    - User type **External**, publishing status **Testing**.
    - Add your Google account under **Test users**. Only test users can sign in while in Testing.

@@ -162,6 +162,32 @@ Rules (all deterministic, `apps/worker/src/notifications/rules.ts`):
 - **Time zone:** `timezone` (Settings) or else `detectedTimezone` (browser). Without either, exact-deadline reminders still work (shown in UTC); date-only reminders and summaries wait and are counted as `needsTimezone`.
 - **Channels:** in-app (stored). Browser pop-ups use the Notification API in an open Acadely tab when the student allowed them; there is no push service, so nothing pops up when no tab is open. Email isn't built (it needs a mail service).
 
+### 3.6 Email deadlines and conflicts *(✅ Phase 9)*
+Opt-in (docs/google-integration.md §2.4). A `sync-gmail` job on the `sync` queue runs after every Classroom sync, when the student saves Gmail settings, or on **Check now**; one per student per minute.
+
+```mermaid
+sequenceDiagram
+  participant W as Worker
+  participant G as Gmail API
+  participant E as AI engine
+  participant DB as MongoDB
+  W->>G: messages.list (school domains, 30 days)
+  W->>DB: which ids are already processed?
+  loop up to 20 new messages
+    W->>G: messages.get
+    W->>W: sender domain check (code)
+    W->>E: /v1/email/deadlines (text + open assignments)
+    E->>E: model proposes; code verifies
+    W->>DB: emailMessages + deadlineClaims (no bodies)
+  end
+  W->>DB: reconcile claims with Classroom → conflicts, notification
+```
+
+1. **Candidates:** the student's open assignments still in Classroom, current ones first, at most 60, labelled A, B, C… in the prompt (letters, because numbered lists were confused with "Lab 3", measured).
+2. **Engine** (`app/services/email_deadlines.py`, prompt `email-v3`): no month-name date in the email → `no_date`, the model isn't called. Otherwise the model returns `{assignment_letter, deadline_quote}` pairs. Code keeps one only if the sentence occurs verbatim in the email, holds exactly one readable date (numeric and weekday-only dates are never read), isn't in a quoted earlier message (`> …`), doesn't touch text flagged as aimed at AI systems, **and the email itself names that assignment**: the nearest assignment name before the date in the same sentence must be the chosen one, or, when the sentence names none, the subject must name exactly that one. Names are the full title or its specific part before a colon ("Lab 3"), matched as whole words. A date without a year is read as the one nearest the day the email arrived (within 200 days).
+3. **Reconcile** (`apps/worker/src/processors/deadline-conflicts.ts`, deterministic): for each assignment the newest email claim counts. Classroom's deadline is turned into a calendar day in the student's zone (an exact deadline waits if no zone is known). Same day → agreement, and any open conflict is superseded. Different day, or Classroom has no due date → a conflict keyed by `(claim, Classroom due value)` (unique index, so repeated scans can't duplicate it), other open conflicts for the assignment are superseded, and a new one creates one `review_required` notification. Turned-in or removed work supersedes its conflicts.
+4. **Resolution** (`POST /api/conflicts/:id/resolve`): the assignment page shows both values with their sources (the Classroom field; the email's sender, date and sentence). Nothing changes until the student chooses. Choosing the email stores `assignment.studentDue` (a date-only deadline with origin `student_provided`); it is the working deadline (lists, calendar, reminders, summaries) **only while Classroom still shows the date the student decided against**. When Classroom changes, Classroom's new date applies again and reconcile compares afresh. Classroom data is never modified. Deciding is refused (`409`) if Classroom changed since the conflict was found.
+
 ## 4. Provider abstraction (future LMS support)
 
 ```ts

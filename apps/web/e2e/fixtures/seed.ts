@@ -17,6 +17,9 @@ import {
   listAssignments,
   listCourses,
   listVerifiedRequirements,
+  openConflict,
+  recordEmailResult,
+  saveGmailSettings,
   setTaskStatus,
   syncCourseAssignments,
   syncCourseListing,
@@ -58,6 +61,10 @@ export async function seedStudent(
     conversation?: boolean;
     /** Two unread notifications as the worker would store them: a reminder and a summary. */
     notifications?: boolean;
+    /** Gmail access granted and checks on (Phase 9). */
+    gmail?: boolean;
+    /** An email claim for "Seeded problem set" that disagrees with Classroom (needs gmail). */
+    conflict?: boolean;
   } = {},
 ): Promise<SeededStudent> {
   const d = await db();
@@ -82,8 +89,11 @@ export async function seedStudent(
       grantedScopes: [
         "https://www.googleapis.com/auth/classroom.courses.readonly",
         "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
+        ...(opts.gmail ? ["https://www.googleapis.com/auth/gmail.readonly"] : []),
       ],
     });
+    if (opts.gmail)
+      await saveGmailSettings(d, user._id, { enabled: true, domains: ["example.edu"] });
     if (opts.courses?.length) {
       await syncCourseListing(
         d,
@@ -105,6 +115,7 @@ export async function seedStudent(
       if (opts.assignments && opts.analysis) await seedAnalysis(d, user._id);
       if (opts.assignments && opts.analysis && opts.plan) await seedPlan(d, user._id, opts.plan);
       if (opts.assignments && opts.conversation) await seedConversation(d, user._id);
+      if (opts.assignments && opts.conflict) await seedConflict(d, user._id);
     }
   }
   if (opts.notifications) await seedNotifications(d, user._id);
@@ -143,6 +154,49 @@ async function seedNotifications(d: Awaited<ReturnType<typeof db>>, userId: Obje
     message: "Due tomorrow (seeded).",
     relatedEntityId: first?._id ?? null,
     idempotencyKey: "deadline_reminder:e2e",
+  });
+}
+
+/**
+ * As the worker stores it after verifying both quotes: an email says the problem set is due
+ * Jan 25, 2030; Classroom says Jan 20, 2030 at 17:00 UTC.
+ */
+async function seedConflict(d: Awaited<ReturnType<typeof db>>, userId: ObjectId) {
+  const a = (await listAssignments(d, userId)).find((x) => x.title === "Seeded problem set");
+  if (!a) throw new Error("seed: no problem set");
+  const providerMessageId = `e2e-msg-${randomToken(4)}`;
+  await recordEmailResult(
+    d,
+    {
+      userId,
+      provider: "gmail",
+      providerMessageId,
+      threadId: providerMessageId,
+      receivedAt: new Date("2030-01-05T09:00:00Z"),
+      senderAddress: "teacher@example.edu",
+      subject: "Problem set extension",
+      outcome: "deadline_found",
+      model: "e2e-fixture-model",
+      promptVersion: "email-v1",
+      processedAt: new Date(),
+    },
+    [
+      {
+        assignmentId: a._id,
+        assignmentQuote: "Seeded problem set",
+        deadlineQuote: "now due on January 25",
+        date: "2030-01-25",
+      },
+    ],
+  );
+  const claim = await d.collection("deadlineClaims").findOne({ userId, providerMessageId });
+  if (!claim) throw new Error("seed: claim not stored");
+  await openConflict(d, {
+    userId,
+    assignmentId: a._id,
+    claimId: claim._id,
+    classroomDue: a.due,
+    emailDate: "2030-01-25",
   });
 }
 

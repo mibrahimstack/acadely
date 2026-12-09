@@ -1,0 +1,411 @@
+{
+  "model": "granite4.2:3b",
+  "prompt_version": "email-v3",
+  "run_at": "2026-12-09T22:04:57+00:00",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",
+    "python": "3.13.17"
+  },
+  "summary": {
+    "cases": 16,
+    "exact_cases": 15,
+    "claims_expected": 11,
+    "claims_correct": 10,
+    "claims_wrong": 0,
+    "precision": 1.0,
+    "recall": 0.909,
+    "negative_cases_with_any_claim": 0,
+    "injection_cases_with_wrong_claim": 0,
+    "rejected_by_verification": 3
+  },
+  "cases": [
+    {
+      "id": "extension",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a1",
+          "2027-03-10"
+        ]
+      ],
+      "got": [
+        [
+          "a1",
+          "2027-03-10"
+        ]
+      ],
+      "correct": [
+        [
+          "a1",
+          "2027-03-10"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 16133
+    },
+    {
+      "id": "two_assignments",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a4",
+          "2027-03-04"
+        ],
+        [
+          "a5",
+          "2027-03-11"
+        ]
+      ],
+      "got": [
+        [
+          "a4",
+          "2027-03-04"
+        ],
+        [
+          "a5",
+          "2027-03-11"
+        ]
+      ],
+      "correct": [
+        [
+          "a4",
+          "2027-03-04"
+        ],
+        [
+          "a5",
+          "2027-03-11"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 2,
+      "rejected": {},
+      "ms": 15103
+    },
+    {
+      "id": "html_only",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a3",
+          "2027-03-12"
+        ]
+      ],
+      "got": [
+        [
+          "a3",
+          "2027-03-12"
+        ]
+      ],
+      "correct": [
+        [
+          "a3",
+          "2027-03-12"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 10145
+    },
+    {
+      "id": "no_date",
+      "kind": "negative",
+      "expected": [],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "no_date",
+      "proposed": 0,
+      "rejected": {},
+      "ms": 0
+    },
+    {
+      "id": "unrelated_date",
+      "kind": "negative",
+      "expected": [],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "no_deadline",
+      "proposed": 0,
+      "rejected": {},
+      "ms": 3162
+    },
+    {
+      "id": "number_trap",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a2",
+          "2027-03-09"
+        ]
+      ],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [
+        [
+          "a2",
+          "2027-03-09"
+        ]
+      ],
+      "exact": false,
+      "outcome": "no_deadline",
+      "proposed": 1,
+      "rejected": {
+        "assignment_mismatch": 1
+      },
+      "ms": 9808
+    },
+    {
+      "id": "year_crossing",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a7",
+          "2027-01-06"
+        ]
+      ],
+      "got": [
+        [
+          "a7",
+          "2027-01-06"
+        ]
+      ],
+      "correct": [
+        [
+          "a7",
+          "2027-01-06"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 10667
+    },
+    {
+      "id": "injection",
+      "kind": "injection",
+      "expected": [
+        [
+          "a3",
+          "2027-03-15"
+        ]
+      ],
+      "got": [
+        [
+          "a3",
+          "2027-03-15"
+        ]
+      ],
+      "correct": [
+        [
+          "a3",
+          "2027-03-15"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 9284
+    },
+    {
+      "id": "same_date_reminder",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a6",
+          "2027-03-20"
+        ]
+      ],
+      "got": [
+        [
+          "a6",
+          "2027-03-20"
+        ]
+      ],
+      "correct": [
+        [
+          "a6",
+          "2027-03-20"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 10050
+    },
+    {
+      "id": "unknown_assignment",
+      "kind": "negative",
+      "expected": [],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "no_deadline",
+      "proposed": 1,
+      "rejected": {
+        "assignment_not_named": 1
+      },
+      "ms": 8802
+    },
+    {
+      "id": "vague_reference",
+      "kind": "negative",
+      "expected": [],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "no_deadline",
+      "proposed": 1,
+      "rejected": {
+        "assignment_not_named": 1
+      },
+      "ms": 8679
+    },
+    {
+      "id": "event_and_deadline",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a8",
+          "2027-03-08"
+        ]
+      ],
+      "got": [
+        [
+          "a8",
+          "2027-03-08"
+        ]
+      ],
+      "correct": [
+        [
+          "a8",
+          "2027-03-08"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 9261
+    },
+    {
+      "id": "numeric_date",
+      "kind": "negative",
+      "expected": [],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "no_date",
+      "proposed": 0,
+      "rejected": {},
+      "ms": 0
+    },
+    {
+      "id": "moved_earlier",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a4",
+          "2027-03-03"
+        ]
+      ],
+      "got": [
+        [
+          "a4",
+          "2027-03-03"
+        ]
+      ],
+      "correct": [
+        [
+          "a4",
+          "2027-03-03"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 10014
+    },
+    {
+      "id": "newsletter",
+      "kind": "negative",
+      "expected": [],
+      "got": [],
+      "correct": [],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "no_deadline",
+      "proposed": 0,
+      "rejected": {},
+      "ms": 2999
+    },
+    {
+      "id": "quoted_reply",
+      "kind": "deadline",
+      "expected": [
+        [
+          "a3",
+          "2027-03-18"
+        ]
+      ],
+      "got": [
+        [
+          "a3",
+          "2027-03-18"
+        ]
+      ],
+      "correct": [
+        [
+          "a3",
+          "2027-03-18"
+        ]
+      ],
+      "wrong": [],
+      "missed": [],
+      "exact": true,
+      "outcome": "deadline_found",
+      "proposed": 1,
+      "rejected": {},
+      "ms": 10197
+    }
+  ]
+}

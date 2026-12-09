@@ -1,5 +1,6 @@
 import {
   createNotification,
+  effectiveDue,
   getUser,
   type AssignmentDoc,
   type SourceVersionDoc,
@@ -77,16 +78,18 @@ export async function runNotificationScan(
 
   // Reminders.
   for (const a of open) {
-    if (!a.due) continue;
-    const state = reminderState(a.due, prefs.reminderLeadHours, now, tz);
+    // The deadline the student works to (a resolved email conflict can change it).
+    const due = effectiveDue(a);
+    if (!due) continue;
+    const state = reminderState(due, prefs.reminderLeadHours, now, tz);
     if (state === "needs_timezone") needsTimezone += 1;
     if (state !== "due") continue;
-    const key = `deadline_reminder:${a._id.toHexString()}:${dueKey(a.due)}:${prefs.reminderLeadHours}h`;
+    const key = `deadline_reminder:${a._id.toHexString()}:${dueKey(due)}:${prefs.reminderLeadHours}h`;
     if (
       await add(
         "deadline_reminder",
         `Reminder: ${shortTitle(a.title)}`,
-        reminderMessage(a.due, tz),
+        reminderMessage(due, tz),
         a._id,
         key,
       )
@@ -159,7 +162,10 @@ export async function runNotificationScan(
       const message = day
         ? summaryMessage(
             summaryCounts(
-              open.flatMap((a) => (a.due ? [a.due] : [])),
+              open.flatMap((a) => {
+                const due = effectiveDue(a);
+                return due ? [due] : [];
+              }),
               now,
               tz,
             ),

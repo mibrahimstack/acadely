@@ -36,3 +36,29 @@ export const settingsSchema = z.object({
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
+
+/** Phase 9: which school email domains to read (lower-case, no "@"). */
+const domainPattern = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+export const gmailSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    domains: z
+      .array(
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .transform((d) => d.replace(/^@/, ""))
+          .refine((d) => domainPattern.test(d), "Enter a domain like school.edu"),
+      )
+      .max(5, "Up to 5 domains")
+      .transform((ds) => [...new Set(ds)]),
+  })
+  .refine((s) => !s.enabled || s.domains.length > 0, {
+    message: "Add your school's email domain",
+    path: ["domains"],
+  });
+export type GmailSettingsInput = z.infer<typeof gmailSettingsSchema>;
+
+export const resolveConflictSchema = z.object({ choice: z.enum(["classroom", "email"]) });

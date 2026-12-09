@@ -30,6 +30,8 @@ export interface UserDoc {
    */
   detectedTimezone?: string | null;
   preferences: UserPreferences;
+  /** Phase 9: opt-in Gmail deadline checking. Absent until the student sets it up. */
+  gmail?: GmailSettings;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,7 +47,7 @@ export interface SessionDoc {
   userAgent: string | null;
 }
 
-export type OAuthPurpose = "signin" | "reconnect";
+export type OAuthPurpose = "signin" | "reconnect" | "connect_gmail";
 
 export interface OAuthStateDoc {
   _id: ObjectId;
@@ -261,6 +263,12 @@ export interface AssignmentDoc {
   verificationStatus:
     "pending" | "analyzed" | "needs_clarification" | "conflict" | "validation_failed";
   sourceStatus: "available" | "unavailable";
+  /**
+   * Phase 9: a deadline the student chose when an email disagreed with Classroom. Applies
+   * only while Classroom's due date is still the one it was decided against
+   * (`classroomDueKey`); if Classroom changes, Classroom's new date wins again.
+   */
+  studentDue?: { due: StoredDue; conflictId: ObjectId; classroomDueKey: string } | null;
   firstSeenAt: Date;
   lastSyncedAt: Date;
   createdAt: Date;
@@ -542,7 +550,12 @@ export interface MessageDoc {
 // ---------------------------------------------------------------- Phase 8: notifications
 
 export type NotificationTypeValue =
-  "deadline_reminder" | "deadline_changed" | "assignment_detected" | "daily_summary";
+  | "deadline_reminder"
+  | "deadline_changed"
+  | "assignment_detected"
+  | "daily_summary"
+  /** Phase 9: an email and Classroom disagree about a deadline; the student must choose. */
+  | "review_required";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -557,4 +570,78 @@ export interface NotificationDoc {
   channels: { channel: "in_app"; status: "delivered"; sentAt: Date }[];
   readAt: Date | null;
   createdAt: Date;
+}
+
+// ---------------------------------------------------------------- Phase 9: Gmail
+
+export interface GmailScanSummary {
+  at: Date;
+  status: "succeeded" | "failed" | "skipped";
+  /** Category only (e.g. permission_denied, engine_unavailable); never message content. */
+  errorCategory: string | null;
+  counts: Record<string, number>;
+}
+
+export interface GmailSettings {
+  enabled: boolean;
+  /** School email domains; only mail from these senders is read. */
+  domains: string[];
+  lookbackDays: number;
+  updatedAt: Date;
+  lastScan: GmailScanSummary | null;
+}
+
+/**
+ * One fetched email. The body is never stored: only who sent it, when, and (for academic
+ * mail) its subject. Deadline quotes live in `deadlineClaims`.
+ */
+export interface EmailMessageDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  provider: "gmail";
+  providerMessageId: string;
+  threadId: string;
+  receivedAt: Date;
+  senderAddress: string | null;
+  /** Kept only when the message produced a deadline claim. */
+  subject: string | null;
+  outcome: "deadline_found" | "no_deadline" | "no_date" | "sender_mismatch";
+  claimCount: number;
+  model: string | null;
+  promptVersion: string | null;
+  processedAt: Date;
+}
+
+/** A deadline an email states for one assignment, backed by two verified quotes. */
+export interface DeadlineClaimDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  emailMessageId: ObjectId;
+  providerMessageId: string;
+  senderAddress: string | null;
+  receivedAt: Date;
+  /** Words in the email naming the assignment (verified verbatim). */
+  assignmentQuote: string;
+  /** Words in the email stating the deadline (verified verbatim; contains exactly one date). */
+  deadlineQuote: string;
+  /** The calendar date that quote states (YYYY-MM-DD). No time is inferred. */
+  date: string;
+  createdAt: Date;
+}
+
+export interface DeadlineConflictDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  assignmentId: ObjectId;
+  field: "due";
+  claimId: ObjectId;
+  /** Classroom's due date when the conflict was found, and its key (see dueKeyOf). */
+  classroomDue: StoredDue | null;
+  classroomDueKey: string;
+  emailDate: string;
+  status: "open" | "resolved" | "superseded";
+  resolution: { choice: "classroom" | "email"; resolvedBy: "student"; resolvedAt: Date } | null;
+  createdAt: Date;
+  updatedAt: Date;
 }

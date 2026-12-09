@@ -99,7 +99,7 @@ export function LiveAccountSection({
         <CardHeader>
           <CardTitle>Google account</CardTitle>
           <CardDescription>
-            Read-only access to Google Classroom. Gmail isn’t connected (optional, Phase 9).
+            Read-only access to Google Classroom, and to Gmail if you connect it below.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

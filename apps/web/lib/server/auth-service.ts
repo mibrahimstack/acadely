@@ -14,9 +14,11 @@ import {
   buildAuthorizationUrl,
   createPkcePair,
   exchangeCode,
+  GMAIL_READONLY_SCOPE,
   GoogleApiError,
   revokeToken,
   SIGN_IN_REQUEST_SCOPES,
+  SIGN_IN_SCOPES,
   verifyIdentity,
   type GoogleIdentity,
   type TokenSet,
@@ -39,6 +41,7 @@ export interface GoogleAuthDeps {
     codeChallenge: string;
     loginHint?: string;
     forceConsent?: boolean;
+    scopes?: readonly string[];
   }): string;
   exchangeCode(code: string, verifier: string): Promise<TokenSet>;
   verifyIdentity(idToken: string, nonce: string): Promise<GoogleIdentity>;
@@ -49,7 +52,7 @@ export function googleDepsFor(client: OAuth2Client, clientId: string): GoogleAut
   return {
     createPkcePair: () => createPkcePair(client),
     authorizationUrl: (o) =>
-      buildAuthorizationUrl(client, { ...o, scopes: SIGN_IN_REQUEST_SCOPES }),
+      buildAuthorizationUrl(client, { ...o, scopes: o.scopes ?? SIGN_IN_REQUEST_SCOPES }),
     exchangeCode: (code, verifier) => exchangeCode(client, code, verifier),
     verifyIdentity: (idToken, nonce) => verifyIdentity(client, idToken, clientId, nonce),
     revokeToken: (token) => revokeToken(client, token),
@@ -67,6 +70,16 @@ export type SignInError =
   | "too_many_requests";
 
 const DEFAULT_RETURN = "/app/dashboard";
+
+/**
+ * Scopes requested for each purpose. Connecting Gmail asks only for identity plus Gmail;
+ * `include_granted_scopes` keeps everything granted before (incremental authorization).
+ */
+export function scopesFor(purpose: OAuthPurpose): readonly string[] {
+  return purpose === "connect_gmail"
+    ? [...SIGN_IN_SCOPES, GMAIL_READONLY_SCOPE]
+    : SIGN_IN_REQUEST_SCOPES;
+}
 
 /** Only same-site app paths are allowed as return targets (no open redirects). */
 export function safeReturnTo(value: string | null | undefined): string {
@@ -104,6 +117,7 @@ export async function startSignIn(args: {
     codeChallenge: pkce.challenge,
     ...(args.loginHint ? { loginHint: args.loginHint } : {}),
     ...(args.forceConsent ? { forceConsent: true } : {}),
+    scopes: scopesFor(args.purpose),
   });
   return { url, browserBinding };
 }
@@ -117,7 +131,7 @@ export type CallbackResult =
       returnTo: string;
       newUser: boolean;
     }
-  | { ok: false; error: SignInError };
+  | { ok: false; error: SignInError; purpose?: OAuthPurpose };
 
 export async function completeSignIn(args: {
   db: Db;
@@ -127,7 +141,7 @@ export async function completeSignIn(args: {
   browserBinding: string | undefined;
   userAgent: string | null;
   /** Called after a successful connection (e.g. enqueue a course sync). Failures don't fail sign-in. */
-  onConnected?: (userId: ObjectId) => Promise<void>;
+  onConnected?: (userId: ObjectId, purpose: OAuthPurpose) => Promise<void>;
 }): Promise<CallbackResult> {
   const { db, keyring, google, query } = args;
   // Consume the state first, even on Google errors, so it can't be reused.
@@ -136,6 +150,7 @@ export async function completeSignIn(args: {
     return {
       ok: false,
       error: query.error === "access_denied" ? "access_denied" : "invalid_request",
+      ...(saved ? { purpose: saved.purpose } : {}),
     };
   if (!query.code || !saved) return { ok: false, error: "state_invalid" };
 
@@ -146,8 +161,9 @@ export async function completeSignIn(args: {
     if (!identity.emailVerified) return { ok: false, error: "email_unverified" };
 
     const { user, created } = await findOrCreateUserForGoogle(db, identity);
-    if (saved.purpose === "reconnect" && saved.userId && !saved.userId.equals(user._id)) {
-      return { ok: false, error: "account_mismatch" };
+    // Reconnecting or connecting Gmail must come back as the same Google account.
+    if (saved.purpose !== "signin" && (!saved.userId || !saved.userId.equals(user._id))) {
+      return { ok: false, error: "account_mismatch", purpose: saved.purpose };
     }
     await upsertGoogleAccount(db, {
       userId: user._id,
@@ -162,12 +178,23 @@ export async function completeSignIn(args: {
     const session = await createSession(db, user._id, args.userAgent);
     await recordAudit(db, {
       userId: user._id,
-      action: saved.purpose === "reconnect" ? "auth.reconnected" : "auth.signed_in",
+      action:
+        saved.purpose === "connect_gmail"
+          ? "auth.gmail_connected"
+          : saved.purpose === "reconnect"
+            ? "auth.reconnected"
+            : "auth.signed_in",
       actor: "student",
-      metadata: { newUser: created, scopesGranted: tokens.grantedScopes.length },
+      metadata: {
+        newUser: created,
+        scopesGranted: tokens.grantedScopes.length,
+        ...(saved.purpose === "connect_gmail"
+          ? { gmailGranted: tokens.grantedScopes.includes(GMAIL_READONLY_SCOPE) }
+          : {}),
+      },
     });
     if (args.onConnected) {
-      await args.onConnected(user._id).catch(() => undefined);
+      await args.onConnected(user._id, saved.purpose).catch(() => undefined);
     }
     return {
       ok: true,
@@ -178,8 +205,10 @@ export async function completeSignIn(args: {
       newUser: created,
     };
   } catch (err) {
-    if (err instanceof GoogleApiError) return { ok: false, error: err.category };
-    if (err instanceof AccountConflictError) return { ok: false, error: "account_conflict" };
+    if (err instanceof GoogleApiError)
+      return { ok: false, error: err.category, purpose: saved.purpose };
+    if (err instanceof AccountConflictError)
+      return { ok: false, error: "account_conflict", purpose: saved.purpose };
     throw err;
   }
 }

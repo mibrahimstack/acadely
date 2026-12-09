@@ -540,3 +540,88 @@ test.describe("signed-in notifications (Phase 8)", () => {
     expect(((await after.json()) as { unread: number }).unread).toBe(2);
   });
 });
+
+test.describe("signed-in Gmail deadline conflicts (Phase 9)", () => {
+  test("an email/Classroom disagreement must be resolved by the student", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        gmail: true,
+        conflict: true,
+      }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded problem set" }).first().click();
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+
+    const card = page.getByText("Sources disagree: Due date");
+    await expect(card).toBeVisible();
+    await expect(page.getByText(/Google Classroom due date: “.*Jan 20, 2030/)).toBeVisible();
+    await expect(
+      page.getByText(/Email from teacher@example\.edu, received .*: “now due on January 25”/),
+    ).toBeVisible();
+    // Nothing changes until the student decides.
+    const use = page.getByRole("button", { name: "Use selected value" });
+    await expect(use).toBeDisabled();
+
+    await page.getByRole("radio", { name: /Fri, Jan 25, 2030/ }).check();
+    await use.click();
+    await expect(page.getByText("Using: Fri, Jan 25, 2030")).toBeVisible();
+    await page.reload();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByText("Fri, Jan 25 · date only").first()).toBeVisible();
+  });
+
+  test("Settings shows the Gmail card; resolving is owner-only", async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const owner = await seedStudent(context, {
+      connected: true,
+      courses: ["CS 301"],
+      assignments: true,
+      gmail: true,
+      conflict: true,
+    });
+    seeded.push(owner);
+    await page.goto("/app/settings");
+    await expect(page.getByText("School email (Gmail)")).toBeVisible();
+    await expect(page.getByLabel("School email domains")).toHaveValue("example.edu");
+    await expect(page.getByTestId("gmail-last-scan")).toContainText(
+      "1 deadline conflict needs your decision",
+    );
+
+    const other = await browser.newContext();
+    seeded.push(await seedStudent(other, { connected: true }));
+    const otherPage = await other.newPage();
+    await otherPage.goto("/app/settings");
+    await expect(otherPage.getByRole("link", { name: "Connect Gmail" })).toHaveAttribute(
+      "href",
+      "/api/auth/google?intent=connect_gmail&returnTo=%2Fapp%2Fsettings",
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded problem set" }).first().click();
+    const radioId = await page.getByRole("radio").first().getAttribute("id");
+    const conflictId = radioId?.replace(/-0$/, "") ?? "";
+    expect(conflictId).toMatch(/^[a-f0-9]{24}$/);
+    const csrf = (await other.cookies()).find((c) => c.name === "acadely_csrf")?.value ?? "";
+    const attempt = await other.request.post(`/api/conflicts/${conflictId}/resolve`, {
+      data: { choice: "email" },
+      headers: { "x-acadely-csrf": csrf, origin: "http://localhost:3100" },
+    });
+    expect(attempt.status()).toBe(404);
+    // Turning Gmail on without access granted is refused.
+    const enable = await other.request.put("/api/gmail/settings", {
+      data: { enabled: true, domains: ["example.edu"] },
+      headers: { "x-acadely-csrf": csrf, origin: "http://localhost:3100" },
+    });
+    expect(enable.status()).toBe(422);
+    await other.close();
+  });
+});

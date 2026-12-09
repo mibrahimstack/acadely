@@ -3,6 +3,7 @@
 import type { Ambiguity, AssignmentDetail, CourseSummary } from "@acadely/shared-types";
 import { CheckCheck, ExternalLink, ShieldAlert, Unlink } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -63,6 +64,7 @@ export function AssignmentDetailView({
   /** Source version history (real app). Adds a "Change history" tab when provided. */
   history?: HistoryEntry[];
 }) {
+  const router = useRouter();
   const [a, setA] = useState(initial);
   // Real app: server data refreshed (analysis finished, file added), so adopt it. Demo pages
   // rebuild `initial` on every render and keep their changes locally, so they're excluded.
@@ -111,15 +113,36 @@ export function AssignmentDetailView({
     );
   };
 
-  const resolveConflict = (conflictId: string, index: number) => {
-    const chosen = a.conflicts.find((c) => c.id === conflictId)?.candidates[index];
+  const markResolved = (conflictId: string) =>
     setA((cur) => ({
       ...cur,
       conflicts: cur.conflicts.map((c) =>
         c.id === conflictId ? { ...c, status: "resolved" as const } : c,
       ),
     }));
-    saved(`Using: ${chosen?.value ?? "selected value"}`);
+
+  const resolveConflict = (conflictId: string, index: number) => {
+    const chosen = a.conflicts.find((c) => c.id === conflictId)?.candidates[index];
+    if (demo) {
+      markResolved(conflictId);
+      saved(`Using: ${chosen?.value ?? "selected value"}`);
+      return;
+    }
+    // Real app (Phase 9): candidate 0 is Classroom's date, 1 the email's. The server applies
+    // the choice; the page is refreshed so the deadline everywhere shows the chosen date.
+    const choice = index === 0 ? "classroom" : "email";
+    apiFetch(`/api/conflicts/${conflictId}/resolve`, { method: "POST", body: { choice } })
+      .then(() => {
+        markResolved(conflictId);
+        toast.success(`Using: ${chosen?.value ?? "selected value"}`);
+        router.refresh();
+      })
+      .catch((err: unknown) => {
+        toast.error("Couldn’t save your choice", {
+          description: err instanceof ApiRequestError ? err.message : undefined,
+        });
+        router.refresh();
+      });
   };
 
   const submitClarification = () => {

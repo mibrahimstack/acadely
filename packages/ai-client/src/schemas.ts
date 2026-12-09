@@ -230,3 +230,34 @@ export const answerResultSchema = z.object({
   duration_ms: z.number().int().min(0),
 });
 export type AnswerResult = z.infer<typeof answerResultSchema>;
+
+// ---------------------------------------------------------------- email deadlines (Phase 9)
+
+export interface EmailDeadlinesRequest {
+  subject: string;
+  plain: string | null;
+  html: string | null;
+  /** The date the email arrived (YYYY-MM-DD); a date written without a year is read near it. */
+  received_on: string;
+  assignments: { id: string; title: string; course: string | null }[];
+}
+
+export const emailDeadlinesResultSchema = z.object({
+  outcome: z.enum(["deadline_found", "no_deadline", "no_date"]),
+  claims: z.array(
+    z.object({
+      assignment_id: z.string(),
+      assignment_quote: z.string(),
+      deadline_quote: z.string(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }),
+  ),
+  proposed_count: z.number().int().min(0),
+  rejected: z.record(z.string(), z.number().int().min(0)),
+  injection_flagged: z.boolean(),
+  truncated: z.boolean(),
+  model: z.string().nullable(),
+  prompt_version: z.string(),
+  duration_ms: z.number().int().min(0),
+});
+export type EmailDeadlinesResult = z.infer<typeof emailDeadlinesResultSchema>;
