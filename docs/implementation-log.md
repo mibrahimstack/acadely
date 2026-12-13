@@ -373,3 +373,9 @@
 **Not done / not verified**
 - No real email stated a deadline, so extraction and conflict creation on real mail are still covered only by the synthetic evaluation and the integration tests.
 - Speed: 436 s for 5 messages on CPU (about 87 s each with `granite4.2:3b`). The 20-message cap per scan keeps one scan under about half an hour on this machine.
+
+## 2026-12-14: landing page copy
+**Done**
+- Checked each landing-page claim against the code and corrected the ones that described unbuilt or old states: "In development" (now "Open source · self-hosted"), "files you share" and "Drive access only to files you pick" (no Drive scope is requested; Drive attachments are uploaded as copies), "using a remote provider" (the engine only uses Ollama), "marked when it's general knowledge" (the assistant says "Not in your materials" instead), "drafts labeled as AI-assisted" (no drafts; analyses and plans name their model), and the "Google sign-in is being built next" FAQ.
+- docs/google-integration.md §2.3 now says Drive access is not implemented.
+- The landing E2E test fails if any of those phrases come back.

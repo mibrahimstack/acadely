@@ -71,6 +71,8 @@ No teacher, roster-write or admin scopes are requested. Students can only see `P
 Scope full URIs are prefixed with `https://www.googleapis.com/auth/`.
 
 ### 2.3 Attachments (Drive) — optional, incremental
+**As built: not implemented.** Acadely requests no Drive scope. A Drive attachment is shown as "Not read from Drive" and the student uploads a copy instead. The design below is kept for a later version.
+
 Classroom attachments are Drive files. Reading their content requires Drive access.
 - **Chosen: `drive.file`** combined with the **Google Picker**. The student explicitly picks the attachment files to share with Acadely, and access is limited to those files. Google recommends this non-sensitive scope.
 - **Rejected: `drive.readonly`.** It is a *restricted* scope covering the whole Drive, which is far broader than needed and triggers a security assessment.

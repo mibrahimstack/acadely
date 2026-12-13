@@ -4,7 +4,19 @@ test.describe("landing page", () => {
   test("states the product honestly and links to sign-in and the demo", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("traced to its source");
-    await expect(page.getByText("In development · demo available")).toBeVisible();
+    await expect(page.getByText("Open source · self-hosted · demo available")).toBeVisible();
+    // Claims that once described unbuilt features must not come back.
+    const body = page.locator("body");
+    for (const stale of [
+      "In development",
+      "files you share",
+      "Drive access only",
+      "remote provider",
+      "general knowledge",
+      "being built next",
+    ])
+      await expect(body).not.toContainText(stale);
+    await expect(page.getByText(/No Drive access/)).toBeVisible();
 
     await expect(page.getByRole("link", { name: "Connect Google Classroom" })).toHaveAttribute(
       "href",

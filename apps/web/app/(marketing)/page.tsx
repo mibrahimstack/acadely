@@ -52,7 +52,7 @@ const features = [
   {
     icon: Bot,
     title: "A course-aware assistant",
-    body: "Answers grounded in your course materials, with citations, and clearly marked when it's general knowledge.",
+    body: "Answers grounded in your course materials, with citations. If the answer isn't in them, it says so instead of guessing.",
   },
 ];
 
@@ -63,7 +63,7 @@ const steps = [
   },
   {
     title: "Acadely reads the sources",
-    body: "Courses, coursework, announcements and the files you share are retrieved and versioned.",
+    body: "Courses, coursework, materials and announcements are retrieved and versioned, along with any files you upload.",
   },
   {
     title: "Review the interpretation",
@@ -79,7 +79,7 @@ const privacy = [
   {
     icon: KeyRound,
     title: "Minimum permissions",
-    body: "Read-only Classroom scopes. Drive access only to files you pick. No teacher or admin access.",
+    body: "Read-only Classroom scopes, and read-only Gmail only if you turn it on. No Drive access, no teacher or admin access.",
   },
   {
     icon: Lock,
@@ -88,8 +88,8 @@ const privacy = [
   },
   {
     icon: ShieldCheck,
-    title: "Local AI by default",
-    body: "Models run on your machine. Using a remote provider is a choice you make, clearly labeled.",
+    title: "Local AI",
+    body: "Models run with Ollama on the server that runs Acadely. Your coursework isn't sent to a third-party AI service.",
   },
   {
     icon: BellRing,
@@ -122,11 +122,11 @@ const faqs = [
   },
   {
     q: "Is the AI's output always right?",
-    a: "No AI is. That's why every requirement is tied to a quote you can check, ambiguities are flagged for you, and drafts are labeled as AI-assisted.",
+    a: "No AI is. That's why every requirement is tied to a quote you can check, ambiguities are flagged for you, and every analysis and plan names the model that made it.",
   },
   {
     q: "Is Acadely available now?",
-    a: "It's in active development. The demo shows the interface with sample data; Google sign-in is being built next.",
+    a: "Acadely is open source and self-hosted: you run it with your own Google Cloud project (see the deployment guide). Opening it to more than the test users you list needs Google's app verification. The demo needs nothing at all.",
   },
 ];
 
@@ -142,7 +142,7 @@ export default function LandingPage() {
           {/* CSS animation (not JS) so the hero is visible in server-rendered HTML. */}
           <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 space-y-6 text-center duration-500 lg:text-left">
             <Badge variant="outline" className="text-info border-info/30">
-              In development · demo available
+              Open source · self-hosted · demo available
             </Badge>
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
               Every deadline and requirement,{" "}
@@ -165,7 +165,7 @@ export default function LandingPage() {
               </Button>
             </div>
             <p className="text-muted-foreground text-xs">
-              Read-only Classroom access · Local AI by default · Nothing sent without your approval
+              Read-only Classroom access · Local AI · Nothing sent without your approval
             </p>
           </div>
           <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 delay-150 duration-700 fill-mode-both">
@@ -181,9 +181,8 @@ export default function LandingPage() {
               Built to be checked, not just trusted
             </h2>
             <p className="text-muted-foreground">
-              One place for everything your courses expect, with the source one click away. Acadely
-              is in development: the demo shows each feature with sample data, and real Google data
-              arrives as each part is built.
+              One place for everything your courses expect, with the source one click away. Try each
+              feature with sample data in the demo, or connect your own Classroom.
             </p>
           </div>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
