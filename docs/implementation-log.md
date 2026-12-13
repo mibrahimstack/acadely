@@ -360,3 +360,16 @@
 
 **Verified**
 - Formerly flaky tests, 4 repeats each with every CPU core busy: 12/12. Full E2E suite with every core busy: 99 passed, 0 failed. `npm run check` passes.
+
+## 2026-12-14: Gmail on a real mailbox
+**Done**
+- Connected Gmail for one test user (incremental consent; the Classroom grants were kept and `gmail.readonly` added).
+- **Diagnostics gap found:** the first scans failed with `permission_denied`, a category Google also uses for a missing scope or a school block. The worker now logs Google's own reason (`googleReason`, e.g. `SERVICE_DISABLED`) with the failed scan; never message content. Integration test added. The cause was the Gmail API not being enabled in the Cloud project.
+
+**Verified**
+- After enabling the API: 5 messages listed and read from the school domain (last 30 days), 0 sender mismatches, 0 with a deadline, 0 claims, 0 conflicts; no subject or body stored. A second scan skipped all 5 as already processed. Only counts and outcomes were looked at.
+- `npm run check` passes; worker Gmail scan integration tests 8/8.
+
+**Not done / not verified**
+- No real email stated a deadline, so extraction and conflict creation on real mail are still covered only by the synthetic evaluation and the integration tests.
+- Speed: 436 s for 5 messages on CPU (about 87 s each with `granite4.2:3b`). The 20-message cap per scan keeps one scan under about half an hour on this machine.

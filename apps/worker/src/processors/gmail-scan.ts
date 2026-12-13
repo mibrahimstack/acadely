@@ -52,8 +52,13 @@ export interface GmailScanDeps {
 export type GmailScanOutcome =
   | { status: "succeeded"; counts: Record<string, number> }
   | { status: "skipped"; reason: "no_user" | "not_enabled" | "no_account" | "not_granted" }
-  | { status: "failed_permanent"; category: string; counts: Record<string, number> }
-  | { status: "failed_retryable"; category: string; counts: Record<string, number> };
+  | {
+      status: "failed_permanent" | "failed_retryable";
+      category: string;
+      /** Google's machine-readable reason (e.g. SERVICE_DISABLED) when it gave one; never content. */
+      googleReason: string | null;
+      counts: Record<string, number>;
+    };
 
 /**
  * Reads recent mail from the student's school domains, records which messages state a
@@ -235,9 +240,13 @@ export async function runGmailScan(
     await finish("failed", category);
     const retryable =
       err instanceof GoogleApiError ? err.retryable : (err as AiEngineError).retryable;
-    return retryable
-      ? { status: "failed_retryable", category, counts }
-      : { status: "failed_permanent", category, counts };
+    const googleReason = err instanceof GoogleApiError ? err.reason : null;
+    return {
+      status: retryable ? "failed_retryable" : "failed_permanent",
+      category,
+      googleReason,
+      counts,
+    };
   }
 }
 

@@ -140,7 +140,8 @@ New suites:
 - Unit: Gmail client 9; engine 117 in total (email deadlines 19, email evaluation 2).
 - MongoDB integration: worker Gmail scan 7.
 - E2E: the 2 Phase 9 tests pass (full-suite numbers under Phase 10).
-- **Email evaluation** below. Not verified on a real mailbox: that needs the Gmail API enabled in the Cloud project (docs/google-integration.md §4 step 2a).
+- **Email evaluation** below.
+- **Real mailbox (2026-12-14):** one test user, one school domain, last 30 days: 5 messages listed and read, 0 with a deadline, 0 claims, 0 conflicts; the rescan skipped all 5. Only these counts were looked at, not message content. Reading 5 messages took 436 s on CPU (about 87 s each with `granite4.2:3b`). No real message stated a deadline, so real-mail extraction of a positive is still unverified (docs/google-integration.md §2.4). Worker Gmail scan integration tests: 8 (new: a disabled Gmail API fails permanently and reports `SERVICE_DISABLED`).
 
 ## Email deadline evaluation (Phase 9, 2026-12-10)
 **Dataset:** `services/ai-engine/evaluation/email/cases.json`, 16 synthetic emails (invented courses, people and dates; labelled synthetic in the file) against 8 invented assignments: extensions, two deadlines in one email, HTML-only mail, a date across New Year, a "Lab 4 (not Lab 3)" trap, an injected instruction, a quoted earlier reply with an older date, and 6 negatives (no date, unrelated dates, an unknown assignment, a vague "the lab", a numeric date, a newsletter).

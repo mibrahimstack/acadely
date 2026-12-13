@@ -21,8 +21,9 @@ import {
   type AssignmentDoc,
   type IncomingAssignment,
   type StoredDue,
+  type UserDoc,
 } from "@acadely/database";
-import { GMAIL_READONLY_SCOPE, type GmailMessage } from "@acadely/google";
+import { GMAIL_READONLY_SCOPE, GoogleApiError, type GmailMessage } from "@acadely/google";
 import { encrypt, generateKeyEntry, parseKeyring } from "@acadely/security";
 import { ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -350,11 +351,37 @@ describe.skipIf(!enabled)("gmail scan and deadline conflicts (real MongoDB)", ()
     const s = await student({ listing: [item("A", "Essay 2", dateOnly("2027-03-05"))] });
     const down = () => Promise.reject(new AiEngineError("llm_unavailable", true, "down"));
     const failed = await runGmailScan({ userId: s.userId.toHexString() }, deps(inbox, down));
-    expect(failed).toMatchObject({ status: "failed_retryable", category: "llm_unavailable" });
+    expect(failed).toMatchObject({
+      status: "failed_retryable",
+      category: "llm_unavailable",
+      googleReason: null,
+    });
     const engine = scriptedEngine(script);
     const ok = await runGmailScan({ userId: s.userId.toHexString() }, deps(inbox, engine.extract));
     expect(ok.status).toBe("succeeded");
     expect(engine.calls.map((c) => c.subject)).toEqual(["Essay 2 moved", "Library hours"]);
+  });
+
+  it("a disabled Gmail API fails permanently and reports Google's reason, not content", async () => {
+    const s = await student({ listing: [item("A", "Essay 2", dateOnly("2027-03-05"))] });
+    const engine = scriptedEngine(script);
+    const d = deps(inbox, engine.extract);
+    d.listMessageIds = () =>
+      Promise.reject(
+        new GoogleApiError("permission_denied", "Gmail API disabled", 403, "SERVICE_DISABLED"),
+      );
+    const failed = await runGmailScan({ userId: s.userId.toHexString() }, d);
+    expect(failed).toMatchObject({
+      status: "failed_permanent",
+      category: "permission_denied",
+      googleReason: "SERVICE_DISABLED",
+    });
+    expect(engine.calls).toHaveLength(0);
+    const user = await db.collection<UserDoc>("users").findOne({ _id: s.userId });
+    expect(user?.gmail?.lastScan).toMatchObject({
+      status: "failed",
+      errorCategory: "permission_denied",
+    });
   });
 
   it("deleting email data removes claims, conflicts and chosen deadlines only", async () => {
