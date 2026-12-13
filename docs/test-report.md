@@ -3,7 +3,7 @@
 Date: 2026-12-10. Machine: Windows 11, Intel x64 CPU, 8 GB RAM, no GPU; MongoDB, Redis and Qdrant in Docker Desktop; Ollama on the host. Every number below comes from a run on this date; commands are in [testing.md](testing.md#commands).
 
 ## Summary
-- **No open critical or high findings.** Phase 10 found 7 issues (4 medium, 3 low); all are fixed and covered by tests. One low-severity residual risk is accepted (`script-src 'unsafe-inline'`, below).
+- **No open critical or high findings.** Phase 10 found 8 issues (4 medium, 4 low); all are fixed and covered by tests (P10-8 on 2026-12-13). One low-severity residual risk is accepted (`script-src 'unsafe-inline'`, below).
 - All suites pass: unit, integration against real MongoDB, AI engine (in its Linux container), and end-to-end in Chromium on desktop and phone.
 - Dependency audits: npm 0 vulnerabilities (after one fix); Python 76 locked packages with no OSV advisory.
 
@@ -48,7 +48,7 @@ Date: 2026-12-10. Machine: Windows 11, Intel x64 CPU, 8 GB RAM, no GPU; MongoDB,
 | P10-5 | Low | Network | The worker health server listened on all interfaces. | **Fixed:** loopback by default (`WORKER_HEALTH_HOST`); the container health check uses localhost. |
 | P10-6 | Low | Dependencies | `minimatch` 11.0.6–11.0.9 (GHSA-3924-r96c-gp9w), nested under tooling. | **Fixed:** `npm audit fix` (in-range update). |
 | P10-7 | Low | Repository | `.gitignore` had `data/`, which ignored any folder named `data`, including the source of `app/api/gmail/data` (found while committing Phase 9). | **Fixed:** anchored to the repository root (`/data/`, `/uploads/`). |
-| P10-8 | Low | Tests | E2E tests can fail when the machine is saturated (see Flakiness). | **Partly fixed (Phase 12):** the notifications test had a real race, not load: it reloaded the page before the "mark read" request finished (the bell updates at once). It now waits for the save; 12/12 repeats and a full run passed. The skip-link and assignment-detail failures were only seen under CPU saturation and stay open, mitigated by one retry in CI. |
+| P10-8 | Low | Tests / Navigation | E2E tests failed when the machine was saturated (see Flakiness). | **Fixed (2026-12-13).** Three causes, none of them load as such: (1) the notifications test reloaded before the "mark read" request finished; (2) **an app bug**: on a first visit the time-zone `router.refresh()` rewrote the URL from the router's state and dropped any in-page hash (the skip link's `#main`, or `#gmail`); a hash change is now synced into the router (`components/hash-sync.tsx`), with a regression test under 6× CPU throttling that fails without the fix; (3) the assignment-detail test asserted on content within 5 s of a click while the navigation took up to 4.6 s at 6× throttling; it now waits for the navigation. Full suite with every CPU core busy: 99 passed, 0 failed. |
 
 ### Accepted residual risks
 - **`script-src 'unsafe-inline'`** (Low): Next.js and the theme script emit inline scripts; a nonce-based policy would make every page dynamic. Mitigations: React escapes output, no `dangerouslySetInnerHTML` in the app, no third-party scripts, and `object-src 'none'`, `base-uri 'self'` and `frame-ancestors 'none'` still apply.

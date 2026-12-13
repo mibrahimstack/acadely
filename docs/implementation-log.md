@@ -347,3 +347,16 @@
 
 **Verified**
 - Fresh clone from GitHub on this machine, following only the README: `npm install` (2 min), `.env` from the example with new secrets, the engine venv (`py -V:3.13 -m venv`, `uv sync`), `npm run db:init` (24 collections), `npm run dev:web`, `npm run dev:worker`, and the engine's dev container: `/api/health` returned `ok` for MongoDB, Redis and the AI engine; the worker's health was `ok`; `/demo/dashboard` 200. A separate database name was used so the existing data wasn't touched.
+
+## 2026-12-13: flaky E2E tests (P10-8)
+**Done**
+- Reproduced the failures deterministically with Chrome's CPU throttling (`Emulation.setCPUThrottlingRate`), then instrumented `history.replaceState` to see who changed the URL.
+- **App bug found:** on a first visit, `TimezoneCookie` sets the zone cookie and calls `router.refresh()`. The refreshed page's commit rewrites the URL from the router's own state, which never saw a hash added by a plain anchor, so `#main` (skip link) or `#gmail` disappeared about a second later. Every `router.refresh()` in the app (sync, analysis, uploads) could do the same. Fix: `components/hash-sync.tsx` re-states the URL on each `hashchange`; Next.js syncs native `replaceState` calls into its router ("Native History API" in the Next.js docs), so later refreshes keep the hash.
+- Tests: a regression test (skip link during the first-visit refresh at 6× throttling; fails without the fix, 2/2); the assignment-detail test waits for the navigation before asserting content.
+
+**Decisions**
+- **Fix the router sync, not the time-zone code.** A first attempt restored the hash when the refresh's transition ended, but in this Next.js version the transition ends before the refresh commits (seen in the instrumented log), so it restored too early. Syncing on `hashchange` doesn't depend on that timing and covers every refresh.
+- **Throttling instead of longer timeouts.** Longer timeouts would have hidden the hash bug; throttling made it reproducible in 4 of 5 runs.
+
+**Verified**
+- Formerly flaky tests, 4 repeats each with every CPU core busy: 12/12. Full E2E suite with every core busy: 99 passed, 0 failed. `npm run check` passes.

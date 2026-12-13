@@ -173,6 +173,9 @@ test.describe("signed-in assignments (Phase 4)", () => {
     );
     await page.goto("/app/assignments");
     await page.getByRole("link", { name: "Seeded lab report" }).click();
+    // Wait for the navigation itself (navigation timeout), not only the 5 s assertion
+    // timeout: on a loaded machine the server render alone took longer than that.
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
     await expect(page.getByText("Seeded instructions for Seeded lab report.")).toBeVisible();
     // Real app: no review button until reviews can be saved (Phase 5).
     await expect(page.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);

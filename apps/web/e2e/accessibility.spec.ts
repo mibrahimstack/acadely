@@ -43,3 +43,20 @@ test("keyboard users can skip to content", async ({ page }) => {
   await expect(page.locator("#main")).toBeFocused();
   await expect(page).toHaveURL(/#main$/);
 });
+
+test("the time-zone refresh on a first visit keeps the skip link's #main", async ({ page }) => {
+  test.slow();
+  // Slow the CPU so the refresh lands after the keypress, as on a loaded machine (where this
+  // was first seen): router.refresh() used to rewrite the URL without the hash.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.goto("/demo/dashboard");
+  await expect(page.getByText("(detecting your time zone…)")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.getByRole("link", { name: "Skip to content" }).press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+  // The refreshed page has committed once the zone is known.
+  await expect(page.getByText("(detecting your time zone…)")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page).toHaveURL(/#main$/);
+  await expect(page.locator("#main")).toBeFocused();
+});
