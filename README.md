@@ -48,7 +48,7 @@ flowchart LR
   C --> W["Web: Next.js 16<br/>UI + API routes"]
   W -->|jobs| R[(Redis / BullMQ)]
   R --> K["Worker<br/>Google sync, schedules"]
-  K -->|Classroom, Gmail| G[Google APIs]
+  K -->|Classroom, Gmail, picked Drive files| G[Google APIs]
   W & K -->|service token| E["AI engine: FastAPI + LangGraph<br/>quote checks, agents"]
   E --> O[Ollama: local models]
   E --> Q[(Qdrant: vectors)]
@@ -167,7 +167,7 @@ cd services/ai-engine
 Browser tests (Playwright + axe accessibility checks) run against a production build:
 ```bash
 cd apps/web && npx playwright install chromium   # once
-npm run test:e2e -w @acadely/web
+npm run test:e2e -w @acadely/web   # stop the worker first (docs/testing.md)
 ```
 MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside `packages/database`, against `docker compose up -d`. See [docs/testing.md](docs/testing.md).
 
@@ -180,9 +180,9 @@ MongoDB integration tests run with `MONGODB_INTEGRATION=1 npx vitest run` inside
 
 ## Known limitations
 - Gmail access uses a Google *restricted* scope. Public production use requires Google verification and an annual security assessment, so it is opt-in and limited to test users until then.
-- Classroom attachments are not read from Google Drive yet. To include one in an analysis, the student uploads a copy (PDF, Word or text). Unread attachments are listed in every analysis, so nothing is presented as complete when it isn't.
+- Classroom attachments are read only when the student adds them, one assignment at a time: either by choosing them in Google's own file picker or by uploading a copy. Acadely never browses Drive. Reading works for PDF, Word and text files, and Google Docs, Sheets and Slides; not for PowerPoint, images or scans. Unread attachments are listed in every analysis, so nothing is presented as complete when it isn't.
 - Scanned PDFs (images without a text layer) can't be read: there's no OCR.
-- The assistant answers only from text Acadely stores: assignment descriptions, announcements, material descriptions and uploaded files. Most Classroom materials are Drive files, which aren't read yet, so many questions about them get "not in your materials". Each question is answered on its own (follow-ups don't see earlier turns), and a 3 B model sometimes repeats relative wording from an old post ("next week"); every citation shows the post's date.
+- The assistant answers only from text Acadely stores: assignment descriptions, announcements, material descriptions and files the student added to an assignment. Most Classroom *materials* (slides, readings) are Drive files, which can't be added yet, so many questions about them get "not in your materials". Each question is answered on its own (follow-ups don't see earlier turns), and a 3 B model sometimes repeats relative wording from an old post ("next week"); every citation shows the post's date.
 - Analysis quality depends on the local model. Every requirement shown is backed by an exact quote, but a small model can miss requirements; the evaluation report says how often.
 - Notifications appear in the app's bell menu, and as browser pop-ups only while an Acadely tab is open. There's no email and no push service yet. Reminders for deadlines without a time, and the daily summary, need your time zone: it's taken from your browser the first time you open the workspace.
 - Schools can block third-party access to Classroom. In that case Acadely shows the error and offers manual upload.

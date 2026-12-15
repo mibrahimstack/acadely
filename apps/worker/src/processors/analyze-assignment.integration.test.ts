@@ -9,10 +9,11 @@ import {
   insertDocument,
   listAudit,
   type AssignmentDoc,
+  type DocumentDoc,
 } from "@acadely/database";
 import { ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runAnalysis } from "./analyze-assignment";
+import { buildSources, runAnalysis } from "./analyze-assignment";
 
 /** Real MongoDB (MONGODB_INTEGRATION=1) with a scripted AI engine. */
 const enabled = process.env.MONGODB_INTEGRATION === "1";
@@ -126,6 +127,30 @@ describe.skipIf(!enabled)("assignment analysis (real MongoDB, fake AI engine)", 
       ...over,
     };
   }
+
+  it("a file picked from Drive counts as read even if its name changed since", async () => {
+    const a = await assignment();
+    const doc: DocumentDoc = {
+      _id: new ObjectId(),
+      userId: a.userId,
+      assignmentId: a._id,
+      courseId: a.courseId,
+      origin: "drive",
+      driveFileId: "f1",
+      fileName: "rubric (final).pdf",
+      fileType: "pdf",
+      sizeBytes: 10,
+      sha256: "abc",
+      extractedText: "Clear discussion.",
+      pages: [],
+      truncated: false,
+      processingStatus: "processed",
+      processingError: null,
+      createdAt: NOW,
+    };
+    expect(buildSources(a, []).unread).toEqual(["rubric.pdf", "starter.zip"]);
+    expect(buildSources(a, [doc]).unread).toEqual(["starter.zip"]);
+  });
 
   it("sends only real sources, stores verified evidence and updates the assignment", async () => {
     const a = await assignment();

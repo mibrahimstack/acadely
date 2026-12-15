@@ -63,7 +63,7 @@ const steps = [
   },
   {
     title: "Acadely reads the sources",
-    body: "Courses, coursework, materials and announcements are retrieved and versioned, along with any files you upload.",
+    body: "Courses, coursework, materials and announcements are retrieved and versioned, along with any files you add.",
   },
   {
     title: "Review the interpretation",
@@ -79,7 +79,7 @@ const privacy = [
   {
     icon: KeyRound,
     title: "Minimum permissions",
-    body: "Read-only Classroom scopes, and read-only Gmail only if you turn it on. No Drive access, no teacher or admin access.",
+    body: "Read-only Classroom scopes, and read-only Gmail only if you turn it on. From Google Drive, only the files you choose. No teacher or admin access.",
   },
   {
     icon: Lock,

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Upload } from "lucide-react";
+import { FolderOpen, Loader2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +13,14 @@ const MAX_BYTES = 20 * 1024 * 1024;
  * Lets the student share a copy of an assignment file (PDF, Word, plain text) for analysis.
  * The server checks the real file type from its contents; only the extracted text is kept.
  */
-export function DocumentUpload({ assignmentId }: { assignmentId: string }) {
+export function DocumentUpload({
+  assignmentId,
+  fromDrive = false,
+}: {
+  assignmentId: string;
+  /** Also offer Google's file picker for the assignment's Drive attachments. */
+  fromDrive?: boolean;
+}) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -55,10 +62,26 @@ export function DocumentUpload({ assignmentId }: { assignmentId: string }) {
           if (file) void upload(file);
         }}
       />
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
-        {busy ? <Loader2 className="animate-spin" /> : <Upload />}
-        {busy ? "Reading file…" : "Add a file"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {fromDrive ? (
+          <Button asChild size="sm">
+            {/* A plain link: it leaves the app for Google, so it must never be prefetched. */}
+            <a href={`/api/auth/google/drive?assignment=${assignmentId}`}>
+              <FolderOpen /> Add from Google Drive
+            </a>
+          </Button>
+        ) : null}
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? <Loader2 className="animate-spin" /> : <Upload />}
+          {busy ? "Reading file…" : "Add a file"}
+        </Button>
+      </div>
+      {fromDrive ? (
+        <p className="text-muted-foreground text-xs">
+          Google asks which of this assignment’s files to share. Acadely can open only the ones you
+          choose.
+        </p>
+      ) : null}
       <p className="text-muted-foreground text-xs">
         PDF, Word (.docx) or text, up to 20 MB. Acadely keeps the text it reads, not the file.
         Scanned PDFs without text can’t be read.

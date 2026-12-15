@@ -18,10 +18,10 @@ export function NoInstructionsNotice({ assignment: a }: { assignment: Assignment
       <AlertDescription className="space-y-3">
         <p>
           {unread.length
-            ? `This assignment has no description in Classroom, and Acadely doesn’t open its attachments: ${unread.join(", ")}. If the instructions are in a file, download it from Classroom and add it here. Then analyze the assignment.`
+            ? `This assignment has no description in Classroom, and Acadely hasn’t read its attachments: ${unread.join(", ")}. If the instructions are in one of them, add it here. Then analyze the assignment.`
             : "This assignment has no description or attachments in Classroom. If your teacher gave you the instructions another way, add the file here. Then analyze the assignment."}
         </p>
-        <DocumentUpload assignmentId={a.id} />
+        <DocumentUpload assignmentId={a.id} fromDrive={a.canPickFromDrive ?? false} />
       </AlertDescription>
     </Alert>
   );

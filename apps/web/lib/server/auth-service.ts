@@ -12,6 +12,7 @@ import {
 } from "@acadely/database";
 import {
   buildAuthorizationUrl,
+  buildDrivePickerUrl,
   createPkcePair,
   exchangeCode,
   GMAIL_READONLY_SCOPE,
@@ -20,6 +21,7 @@ import {
   SIGN_IN_REQUEST_SCOPES,
   SIGN_IN_SCOPES,
   verifyIdentity,
+  type DrivePickerUrlOptions,
   type GoogleIdentity,
   type TokenSet,
 } from "@acadely/google";
@@ -43,6 +45,7 @@ export interface GoogleAuthDeps {
     forceConsent?: boolean;
     scopes?: readonly string[];
   }): string;
+  drivePickerUrl(opts: DrivePickerUrlOptions): string;
   exchangeCode(code: string, verifier: string): Promise<TokenSet>;
   verifyIdentity(idToken: string, nonce: string): Promise<GoogleIdentity>;
   revokeToken(token: string): Promise<boolean>;
@@ -53,6 +56,7 @@ export function googleDepsFor(client: OAuth2Client, clientId: string): GoogleAut
     createPkcePair: () => createPkcePair(client),
     authorizationUrl: (o) =>
       buildAuthorizationUrl(client, { ...o, scopes: o.scopes ?? SIGN_IN_REQUEST_SCOPES }),
+    drivePickerUrl: (o) => buildDrivePickerUrl(client, o),
     exchangeCode: (code, verifier) => exchangeCode(client, code, verifier),
     verifyIdentity: (idToken, nonce) => verifyIdentity(client, idToken, clientId, nonce),
     revokeToken: (token) => revokeToken(client, token),
@@ -152,7 +156,9 @@ export async function completeSignIn(args: {
       error: query.error === "access_denied" ? "access_denied" : "invalid_request",
       ...(saved ? { purpose: saved.purpose } : {}),
     };
-  if (!query.code || !saved) return { ok: false, error: "state_invalid" };
+  // File picking has its own handler (drive-pick.ts) and must never sign anyone in.
+  if (!query.code || !saved || saved.purpose === "pick_drive")
+    return { ok: false, error: "state_invalid" };
 
   try {
     const tokens = await google.exchangeCode(query.code, decrypt(saved.codeVerifierEnc, keyring));

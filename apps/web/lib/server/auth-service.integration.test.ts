@@ -51,6 +51,10 @@ function fakeGoogle(overrides: Partial<GoogleAuthDeps> = {}, who: Partial<Google
       seen.scopes = o.scopes;
       return `https://accounts.google.com/o/oauth2/v2/auth?state=${o.state}`;
     },
+    drivePickerUrl: (o) => {
+      seen.state = o.state;
+      return `https://accounts.google.com/o/oauth2/v2/auth?state=${o.state}`;
+    },
     exchangeCode: vi.fn(async (_code: string, verifier: string) => {
       seen.verifier = verifier;
       return tokens;

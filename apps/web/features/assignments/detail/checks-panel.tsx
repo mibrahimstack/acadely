@@ -60,10 +60,12 @@ const fileStatus: Record<
 export function AttachmentsPanel({
   attachments,
   uploadFor,
+  fromDrive = false,
 }: {
   attachments: AttachmentSummary[];
   /** Assignment id: enables sharing and removing files (real app only). */
   uploadFor?: string;
+  fromDrive?: boolean;
 }) {
   return (
     <Card>
@@ -100,7 +102,7 @@ export function AttachmentsPanel({
         ) : (
           <p className="text-muted-foreground text-sm">No attachments.</p>
         )}
-        {uploadFor ? <DocumentUpload assignmentId={uploadFor} /> : null}
+        {uploadFor ? <DocumentUpload assignmentId={uploadFor} fromDrive={fromDrive} /> : null}
       </CardContent>
     </Card>
   );

@@ -16,7 +16,7 @@ test.describe("landing page", () => {
       "being built next",
     ])
       await expect(body).not.toContainText(stale);
-    await expect(page.getByText(/No Drive access/)).toBeVisible();
+    await expect(page.getByText(/From Google Drive, only the files you choose/)).toBeVisible();
 
     await expect(page.getByRole("link", { name: "Connect Google Classroom" })).toHaveAttribute(
       "href",

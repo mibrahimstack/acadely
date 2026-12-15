@@ -26,6 +26,9 @@ const PUBLIC = new Set([
   "GET /api/auth/google/callback",
 ]);
 
+/** Opened by a link, not by fetch: without a session it goes to sign-in instead of a bare 401. */
+const NAVIGATIONS = new Set(["GET /api/auth/google/drive"]);
+
 interface Route {
   method: string;
   path: string;
@@ -74,6 +77,12 @@ test("every non-public route refuses requests without a session", async ({ reque
   for (const r of routes) {
     if (PUBLIC.has(`${r.method} ${r.path}`)) continue;
     const res = await send(request, r, { origin: ORIGIN });
+    if (NAVIGATIONS.has(`${r.method} ${r.path}`)) {
+      const to = res.headers().location ?? "";
+      if (res.status() !== 307 || !new URL(to, ORIGIN).pathname.startsWith("/signin"))
+        wrong.push(`${key(r)} → ${res.status()} ${to}`);
+      continue;
+    }
     if (res.status() !== 401) wrong.push(`${key(r)} → ${res.status()}`);
   }
   expect(wrong).toEqual([]);

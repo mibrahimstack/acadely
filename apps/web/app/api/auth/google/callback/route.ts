@@ -1,5 +1,9 @@
+import { peekOAuthPurpose } from "@acadely/database";
+import { DriveClient } from "@acadely/google";
 import { randomToken } from "@acadely/security";
 import { NextResponse, type NextRequest } from "next/server";
+import { outcomeToQuery } from "@/lib/drive-pick-outcome";
+import { aiEngine } from "@/lib/server/analysis";
 import { authConfig } from "@/lib/server/auth-config";
 import { completeSignIn } from "@/lib/server/auth-service";
 import {
@@ -10,7 +14,10 @@ import {
   sessionCookieOptions,
 } from "@/lib/server/cookies";
 import { appDb } from "@/lib/server/db";
+import { completeDrivePick } from "@/lib/server/drive-pick";
+import { requestIndexing } from "@/lib/server/indexing";
 import { checkRateLimit, clientIp, limits } from "@/lib/server/rate-limit";
+import { getOptionalUser } from "@/lib/server/session";
 import { enqueueCourseSync, enqueueGmailScan } from "@/lib/server/sync";
 
 /** GET /api/auth/google/callback?code&state (or ?error) — Google redirects here. */
@@ -27,12 +34,43 @@ export async function GET(request: NextRequest) {
   if (!config.configured) return fail("not_configured");
 
   const q = request.nextUrl.searchParams;
+  const state = q.get("state");
+  const db = await appDb();
+  const browserBinding = request.cookies.get(OAUTH_BINDING_COOKIE)?.value;
+
+  if (state && (await peekOAuthPurpose(db, state)) === "pick_drive") {
+    const userId = (await getOptionalUser())?.user._id ?? null;
+    const picked = await completeDrivePick({
+      db,
+      keyring: config.keyring,
+      google: config.google,
+      drive: (accessToken) => new DriveClient({ accessToken }),
+      parse: (bytes) => aiEngine().parse(bytes),
+      query: {
+        code: q.get("code"),
+        state,
+        error: q.get("error"),
+        picked: q.get("picked_file_ids"),
+      },
+      browserBinding,
+      userId,
+    });
+    if (!picked.ok) return fail("state_invalid");
+    if (picked.changed && userId) await requestIndexing(userId);
+    const page = `/app/assignments/${picked.assignmentId.toHexString()}`;
+    const res = NextResponse.redirect(
+      new URL(`${page}?${outcomeToQuery(picked.outcome)}`, request.url),
+    );
+    res.cookies.delete({ name: OAUTH_BINDING_COOKIE, path: "/api/auth" });
+    return res;
+  }
+
   const result = await completeSignIn({
-    db: await appDb(),
+    db,
     keyring: config.keyring,
     google: config.google,
-    query: { code: q.get("code"), state: q.get("state"), error: q.get("error") },
-    browserBinding: request.cookies.get(OAUTH_BINDING_COOKIE)?.value,
+    query: { code: q.get("code"), state, error: q.get("error") },
+    browserBinding,
     userAgent: request.headers.get("user-agent"),
     onConnected: (userId, purpose) =>
       purpose === "connect_gmail" ? enqueueGmailScan(userId) : enqueueCourseSync(userId, "signin"),

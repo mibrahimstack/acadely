@@ -204,6 +204,19 @@ test.describe("signed-in assignments (Phase 4)", () => {
     await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
     await expect(notice).toContainText("spec.pdf");
     await expect(notice.getByRole("button", { name: "Add a file" })).toBeVisible();
+    const url = page.url();
+    const pick = notice.getByRole("link", { name: "Add from Google Drive" });
+    await expect(pick).toHaveAttribute(
+      "href",
+      `/api/auth/google/drive?assignment=${url.split("/").pop()}`,
+    );
+
+    // Back from Google's picker: the page says what happened, in words, from fixed codes.
+    await page.goto(`${url}?drive=done&added=1&noAccess=1`);
+    await expect(page.getByText("Added 1 file from Google Drive")).toBeVisible();
+    await expect(page.getByText(/Google didn’t let Acadely open 1 file/)).toBeVisible();
+    await page.goto(`${url}?drive=cancelled`);
+    await expect(page.getByText("No new file was added from Google Drive")).toBeVisible();
 
     // An assignment with a description has something to read: no notice.
     await page.goto("/app/assignments");
@@ -226,6 +239,30 @@ test.describe("signed-in assignments (Phase 4)", () => {
     await expect(page.getByText("Nothing needs review.")).toHaveCount(0);
     // No plans yet: the stat counts real tasks only.
     await expect(page.getByText("0/0")).toBeVisible();
+  });
+
+  test("the Drive picker opens only for the student's own assignment", async ({
+    page,
+    context,
+    browser,
+  }) => {
+    seeded.push(
+      await seedStudent(context, { connected: true, courses: ["CS 301"], assignments: true }),
+    );
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded problem set" }).click();
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    const path = `/api/auth/google/drive?assignment=${page.url().split("/").pop()}`;
+    const destination = async (c: typeof context) => {
+      const res = await c.request.get(path, { maxRedirects: 0 });
+      return res.headers().location ?? "";
+    };
+    // The owner gets as far as this test server can go (it has no Google client).
+    expect(await destination(context)).toMatch(/\/signin\?error=not_configured$/);
+    const other = await browser.newContext();
+    seeded.push(await seedStudent(other, { connected: true }));
+    expect(await destination(other)).toMatch(/\/app\/assignments$/);
+    await other.close();
   });
 
   test("another student's assignment can't be opened", async ({ page, context, browser }) => {

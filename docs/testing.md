@@ -2,6 +2,8 @@
 
 Status: Phase 6. This file grows with each phase. The analysis evaluation dataset and its method are described under *Evaluation* below.
 
+**Stop the worker before the E2E suite** (`npm run dev:worker`). It shares Redis and MongoDB with the tests, so it runs their queued analyses on the real AI model; on a machine with little memory, tests then time out at random.
+
 ## Commands
 
 | Scope | Command | What it runs |

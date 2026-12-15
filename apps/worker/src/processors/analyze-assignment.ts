@@ -82,11 +82,12 @@ export function buildSources(
       sourceUrl: null,
     });
   }
-  // Classroom file attachments the student hasn't shared as an uploaded copy: the analysis
+  // Classroom file attachments the student hasn't added (picked or uploaded): the analysis
   // says it didn't read them instead of pretending the description is everything.
   const shared = new Set(docs.map((d) => d.fileName.trim().toLowerCase()));
+  const picked = new Set(docs.flatMap((d) => (d.driveFileId ? [d.driveFileId] : [])));
   const unread = a.materials
-    .filter((m) => m.kind === "drive")
+    .filter((m) => m.kind === "drive" && !(m.id && picked.has(m.id)))
     .map((m) => m.title ?? "Untitled Drive file")
     .filter((title) => !shared.has(title.trim().toLowerCase()));
   return { request, refs, unread };

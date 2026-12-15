@@ -393,3 +393,22 @@
 
 **Not done**
 - Reading Drive attachments directly (docs/google-integration.md §2.3). Until then the student uploads each file.
+
+## 2026-12-15: attachments from Google Drive
+**Done**
+- **Add from Google Drive** on an assignment: Google's own picker, limited to that assignment's attachments, then the chosen files are read like uploads (docs/google-integration.md §2.3). PDF, Word, text, and Google Docs, Sheets and Slides.
+- Uploads and picks share one storage path (`lib/server/store-document.ts`). A file picked again replaces its earlier copy.
+
+**Decisions**
+- **The picker's OAuth-URL flow instead of the JavaScript picker.** The JavaScript one needs an API key and an access token in the browser; Acadely promises that Google tokens never get there. The URL flow also reuses the registered callback.
+- **The Drive token is used once and not stored.** It covers only the picked files, so there is nothing to refresh and nothing extra to leak. It isn't revoked, because Google's revocation removes the whole grant.
+- **Files are read during the callback**, not by the worker: the worker would need the token. At most 10 files of 20 MB.
+
+**Found while testing**
+- E2E tests timed out at random (a different test each run) while the real worker was running: it shares Redis and MongoDB with the tests, picked up their queued analyses and plans, and loaded the 3 GB model on an 8 GB machine. With the worker stopped: 101 passed.
+
+**Verified**
+- `npm run check`; web server integration tests 30 (8 new: token never stored, replay, another student or browser, changed files, limits, each error); worker 85; database 45; full E2E 101 passed, 8 skipped.
+
+**Not verified**
+- The flow on real Google: whether this client type is accepted, and whether teacher-owned Classroom files can be opened this way.

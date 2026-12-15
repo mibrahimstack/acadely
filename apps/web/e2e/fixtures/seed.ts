@@ -240,7 +240,7 @@ async function seedAssignments(
     workType: "ASSIGNMENT",
     maxPoints: 20,
     state: "PUBLISHED",
-    materials: [{ kind: "drive", id: "f1", title: "spec.pdf", url: null }],
+    materials: [{ kind: "drive", id: "e2eSpecFile1", title: "spec.pdf", url: null }],
     raw: { id, title },
   });
   const base = {

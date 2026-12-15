@@ -30,6 +30,7 @@ import type {
   PlanTask,
 } from "@acadely/shared-types";
 import { effectiveDue } from "@acadely/database";
+import { isDriveFileId } from "@acadely/google";
 import type { HistoryEntry } from "@/features/assignments/detail/history-panel";
 import { formatDue } from "@/lib/time/deadline";
 
@@ -304,6 +305,7 @@ export function readableUploadIds(documents: Pick<DocumentDoc, "_id" | "processi
 export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): AssignmentDetail {
   const documents = extras.documents ?? [];
   const shared = new Set(documents.map((d) => d.fileName.trim().toLowerCase()));
+  const picked = new Set(documents.flatMap((d) => (d.driveFileId ? [d.driveFileId] : [])));
   const classroom: AttachmentSummary[] = a.materials.map((m, i) => ({
     id: `${a._id.toHexString()}-m${i}`,
     fileName: m.title ?? MATERIAL_LABEL[m.kind],
@@ -313,9 +315,9 @@ export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): A
     note:
       m.kind !== "drive"
         ? "Listed from Classroom. Its content isn't read."
-        : m.title && shared.has(m.title.trim().toLowerCase())
-          ? "Not read from Drive. Your uploaded copy (below) is used instead."
-          : "Not read from Drive. To include it in the analysis, download it from Classroom and add it here.",
+        : (m.id && picked.has(m.id)) || (m.title && shared.has(m.title.trim().toLowerCase()))
+          ? "The copy you added (below) is used."
+          : "Not read. To include it in the analysis, add it from Google Drive or upload a copy.",
   }));
   const uploads: AttachmentSummary[] = documents.map((d) => ({
     id: d._id.toHexString(),
@@ -325,7 +327,7 @@ export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): A
     origin: "upload",
     note:
       d.processingStatus === "processed"
-        ? `Shared by you. ${d.pages.length ? `${d.pages.length} page${d.pages.length === 1 ? "" : "s"} read` : "Text read"}${d.truncated ? " (only the beginning: the file is very long)" : ""}.`
+        ? `${d.origin === "drive" ? "Picked by you from Google Drive" : "Shared by you"}. ${d.pages.length ? `${d.pages.length} page${d.pages.length === 1 ? "" : "s"} read` : "Text read"}${d.truncated ? " (only the beginning: the file is very long)" : ""}.`
         : (d.processingError ?? "Couldn't be read."),
   }));
   const completed = extras.analysis?.completed ?? null;
@@ -338,6 +340,7 @@ export function assignmentDetail(a: AssignmentDoc, extras: DetailExtras = {}): A
     }),
     originalDescription: a.originalDescription,
     attachments: [...classroom, ...uploads],
+    canPickFromDrive: a.materials.some((m) => m.kind === "drive" && !!m.id && isDriveFileId(m.id)),
     analysis: completed
       ? analysisView(completed, a, extras.documents ? readableUploadIds(documents) : null)
       : null,
@@ -524,6 +527,10 @@ export function activityEntries(
         description = `Planning ${title ?? "an assignment"} failed.`;
         assignmentId = related;
         status = "failed";
+        break;
+      case "document.picked_from_drive":
+        description = `You added a file from Google Drive to ${title ?? "an assignment"}.`;
+        assignmentId = related;
         break;
       case "document.uploaded":
         description = `You shared a file for ${title ?? "an assignment"}.`;

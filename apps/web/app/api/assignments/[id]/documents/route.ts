@@ -1,13 +1,5 @@
-import { createHash } from "node:crypto";
 import { AiEngineError } from "@acadely/ai-client";
-import {
-  countAssignmentDocuments,
-  findDuplicateDocument,
-  insertDocument,
-  listAssignmentDocuments,
-  MAX_DOCUMENTS_PER_ASSIGNMENT,
-  recordAudit,
-} from "@acadely/database";
+import { listAssignmentDocuments, MAX_DOCUMENTS_PER_ASSIGNMENT } from "@acadely/database";
 import { assignmentDetail } from "@/features/app/assignment-views";
 import { aiEngine } from "@/lib/server/analysis";
 import { requestIndexing } from "@/lib/server/indexing";
@@ -15,12 +7,11 @@ import { guardApi } from "@/lib/server/api";
 import { apiError } from "@/lib/server/api-error";
 import { ownAssignment } from "@/lib/server/assignment-route";
 import { appDb } from "@/lib/server/db";
-import { cleanFileName } from "@/lib/server/file-name";
 import { limits } from "@/lib/server/rate-limit";
+import { MAX_DOCUMENT_BYTES, storeDocument } from "@/lib/server/store-document";
 
-const MAX_BYTES = 20 * 1024 * 1024;
 /** Multipart framing adds a little to the file itself. */
-const MAX_REQUEST_BYTES = MAX_BYTES + 64 * 1024;
+const MAX_REQUEST_BYTES = MAX_DOCUMENT_BYTES + 64 * 1024;
 
 /** GET /api/assignments/:id/documents: files the student shared for this assignment. */
 export async function GET(request: Request, ctx: RouteContext<"/api/assignments/[id]/documents">) {
@@ -66,68 +57,41 @@ export async function POST(request: Request, ctx: RouteContext<"/api/assignments
       { path: "file", issue: "required" },
     ]);
   }
-  if (file.size > MAX_BYTES) return apiError("PAYLOAD_TOO_LARGE", "Files can be up to 20 MB.");
+  if (file.size > MAX_DOCUMENT_BYTES)
+    return apiError("PAYLOAD_TOO_LARGE", "Files can be up to 20 MB.");
   if (file.size === 0) return apiError("VALIDATION_ERROR", "The file is empty.");
 
-  if (
-    (await countAssignmentDocuments(db, userId, assignment._id)) >= MAX_DOCUMENTS_PER_ASSIGNMENT
-  ) {
+  let stored;
+  try {
+    stored = await storeDocument({
+      db,
+      assignment,
+      fileName: file.name,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      parse: (bytes) => aiEngine().parse(bytes),
+    });
+  } catch (err) {
+    if (!(err instanceof AiEngineError)) throw err;
+    return apiError(
+      "UPSTREAM_ERROR",
+      "The AI engine isn't available, so the file couldn't be read. Nothing was saved.",
+      [{ path: "service", issue: err.category }],
+    );
+  }
+  if (stored.status === "limit")
     return apiError(
       "CONFLICT",
       `An assignment can have up to ${MAX_DOCUMENTS_PER_ASSIGNMENT} files. Remove one first.`,
     );
-  }
-
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  if (await findDuplicateDocument(db, userId, assignment._id, sha256)) {
+  if (stored.status === "duplicate")
     return apiError("CONFLICT", "This file is already shared for this assignment.");
-  }
-
-  let parsed;
-  try {
-    parsed = await aiEngine().parse(bytes);
-  } catch (err) {
-    const category = err instanceof AiEngineError ? err.category : "unknown";
-    return apiError(
-      "UPSTREAM_ERROR",
-      "The AI engine isn't available, so the file couldn't be read. Nothing was saved.",
-      [{ path: "service", issue: category }],
-    );
-  }
-  if (parsed.status !== "processed") {
+  if (stored.status === "unreadable")
     return apiError(
       "UNSUPPORTED_MEDIA_TYPE",
-      parsed.reason ?? "This file couldn't be read. Nothing was saved.",
+      stored.reason ?? "This file couldn't be read. Nothing was saved.",
     );
-  }
+  const { doc } = stored;
 
-  const doc = await insertDocument(db, {
-    userId,
-    assignmentId: assignment._id,
-    courseId: assignment.courseId,
-    origin: "upload",
-    fileName: cleanFileName(file.name),
-    fileType: parsed.kind,
-    sizeBytes: bytes.byteLength,
-    sha256,
-    extractedText: parsed.text,
-    pages: parsed.pages.map((p) => ({
-      page: p.page,
-      charStart: p.char_start,
-      charEnd: p.char_end,
-    })),
-    truncated: parsed.truncated,
-    processingStatus: "processed",
-    processingError: null,
-  });
-  await recordAudit(db, {
-    userId,
-    action: "document.uploaded",
-    actor: "student",
-    relatedEntityId: assignment._id,
-    metadata: { fileType: parsed.kind, sizeBytes: bytes.byteLength, pages: parsed.pages.length },
-  });
   await requestIndexing(userId);
   const summary = assignmentDetail(assignment, { documents: [doc] }).attachments.find(
     (f) => f.id === doc._id.toHexString(),

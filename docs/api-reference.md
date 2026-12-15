@@ -44,7 +44,9 @@ Status: **Phase 0 specification**. No endpoint exists yet. Zod schemas in `packa
 | POST | `/api/auth/disconnect` | — (CSRF) | `200 { connection, revokedAtGoogle }`. Revokes at Google, **then** deletes stored tokens. If Google is unreachable: `502`, and nothing is deleted. |
 | GET | `/api/auth/session` | — | `200 { user: { id, name, email, image, timezone, preferences }, connection: { provider, email, status, capabilities, grantedScopes, lastErrorCategory, connectedAt } \| null }`. Token fields are never included. |
 
-`intent=connect_gmail` *(✅ P9)* needs a session, asks for `gmail.readonly` with incremental authorization and returns to `/app/settings`; failures go to `/app/settings?gmailError=<code>#gmail` (the student stays signed in). After success a Gmail scan is queued. Drive (`connect_drive`) is not built.
+`intent=connect_gmail` *(✅ P9)* needs a session, asks for `gmail.readonly` with incremental authorization and returns to `/app/settings`; failures go to `/app/settings?gmailError=<code>#gmail` (the student stays signed in). After success a Gmail scan is queued. 
+
+`GET /api/auth/google/drive?assignment=<id>` needs a session and opens Google's file picker for that assignment's Drive attachments (google-integration.md §2.3). Google returns to the shared callback with `picked_file_ids`; the callback reads the files and redirects to `/app/assignments/<id>?drive=<done|cancelled|nothing_picked|google_error|drive_api_disabled|engine_unavailable>` plus counts (`added`, `unchanged`, `unreadable`, `tooLarge`, `noAccess`, `limit`). Another student's or an unknown assignment redirects to `/app/assignments`. A state that isn't this browser's and this student's goes to `/signin?error=state_invalid` and nothing is read.
 
 ## Courses (✅ list + sync implemented, Phase 3)
 | Method | Path | Notes |

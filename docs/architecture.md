@@ -94,7 +94,7 @@ flowchart LR
 3. It records the scopes **actually granted**, which Google returns in the token response. The user can untick boxes on the consent screen, so the UI shows the true permission state.
 4. It enqueues the initial `sync:account` job.
 
-Gmail and Drive file access use **incremental authorization**: separate consent, triggered only when the user enables the feature.
+Gmail uses **incremental authorization**: separate consent, triggered only when the user enables the feature. Drive files use a consent of their own for each pick (`drive.file` only), and that token is used once and never stored.
 
 ### 3.2 Synchronization (periodic)
 ```
@@ -128,7 +128,7 @@ student clicks Analyze ─▶ web: POST /api/assignments/:id/analyze
                           assignment's verificationStatus only if it's still the same version
 web polls GET /api/assignments/:id/analysis and shows the stored result
 ```
-Uploads take a separate, synchronous path: `POST /api/assignments/:id/documents` → AI engine `/v1/parse` → `documents` (text only). Classroom Drive attachments are not fetched; they are listed in the analysis as unread.
+Uploads take a separate, synchronous path: `POST /api/assignments/:id/documents` → AI engine `/v1/parse` → `documents` (text only). Files picked from Google Drive take the same path (`lib/server/store-document.ts`) after the OAuth callback downloads them (google-integration.md §2.3). Attachments the student hasn't added are never fetched; the analysis lists them as unread.
 
 The model proposes; code decides. A requirement whose quote can't be found is stored as `rejected` (kept for the record, never shown as a requirement). Status is `no_instructions` when there was no text to read (no description and no readable file; the model isn't called, and the page asks the student to add the file), `validation_failed` when text was read but nothing could be verified, `needs_clarification` when an ambiguity or a date conflict needs the student, and `analyzed` otherwise. A sync that brings a new version resets the assignment to `pending`, and the page marks the old analysis as describing an earlier version.
 

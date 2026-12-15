@@ -34,6 +34,7 @@ import { CourseTag, DueLabel, SourceStatusBadge, StatusBadge, VerificationBadge 
 import { AnalysisControl } from "./analysis-control";
 import { AttachmentsPanel, ValidationPanel } from "./checks-panel";
 import { ConflictsPanel } from "./conflicts-panel";
+import { DrivePickResult } from "./drive-pick-result";
 import { InstructionsPanel } from "./instructions-panel";
 import { NoInstructionsNotice } from "./no-instructions-notice";
 import { HistoryPanel, type HistoryEntry } from "./history-panel";
@@ -252,6 +253,8 @@ export function AssignmentDetailView({
         </Alert>
       ) : null}
 
+      {!demo ? <DrivePickResult /> : null}
+
       <ConflictsPanel conflicts={a.conflicts} onResolve={resolveConflict} />
 
       <Tabs defaultValue="instructions" className="gap-4">
@@ -305,7 +308,11 @@ export function AssignmentDetailView({
         </TabsContent>
         <TabsContent value="checks" className="grid gap-6 lg:grid-cols-2">
           <ValidationPanel checks={a.analysis?.validation ?? []} />
-          <AttachmentsPanel attachments={a.attachments} uploadFor={demo ? undefined : a.id} />
+          <AttachmentsPanel
+            attachments={a.attachments}
+            uploadFor={demo ? undefined : a.id}
+            fromDrive={a.canPickFromDrive ?? false}
+          />
         </TabsContent>
         {history ? (
           <TabsContent value="history">

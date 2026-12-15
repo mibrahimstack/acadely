@@ -70,13 +70,21 @@ No teacher, roster-write or admin scopes are requested. Students can only see `P
 
 Scope full URIs are prefixed with `https://www.googleapis.com/auth/`.
 
-### 2.3 Attachments (Drive) — optional, incremental
-**As built: not implemented.** Acadely requests no Drive scope. A Drive attachment is shown as "Not read from Drive" and the student uploads a copy instead. The design below is kept for a later version.
-
+### 2.3 Attachments (Drive): picked by the student
 Classroom attachments are Drive files. Reading their content requires Drive access.
-- **Chosen: `drive.file`** combined with the **Google Picker**. The student explicitly picks the attachment files to share with Acadely, and access is limited to those files. Google recommends this non-sensitive scope.
+- **Chosen: `drive.file`** with the **Google Picker**. The student picks the attachment files to share, and access is limited to those files. Google classifies this scope as non-sensitive.
 - **Rejected: `drive.readonly`.** It is a *restricted* scope covering the whole Drive, which is far broader than needed and triggers a security assessment.
-- Consequence: an attachment the student has not shared is shown as **"Not accessible — share this file to include it in analysis"**. Its content is never guessed from the title. Whether `drive.file` plus Picker can open files owned by the teacher and shared through Classroom is **unverified** and is tested in Phase 3. Fallback: the student uploads the file manually.
+- **Rejected: the JavaScript picker.** It needs an API key and an OAuth token in the browser, and Google's scripts in our pages. Acadely never sends Google tokens to the browser.
+
+**As built (2026-12-15):** the picker's OAuth-URL flow, from Google's [Picker for desktop and mobile apps](https://developers.google.com/workspace/drive/picker/guides/overview-desktop) guide. Google hosts both the consent screen and the picker.
+1. **Add from Google Drive** on an assignment goes to `GET /api/auth/google/drive?assignment=<id>`, which stores a single-use state (with PKCE) and redirects to Google with `scope=drive.file`, `prompt=consent`, `trigger_onepick=true`, `allow_multiple=true` and `file_ids=<the assignment's Drive attachments>`. The guide says `drive.file` can't be combined with another scope here, so there is no ID token; the callback relies on the signed-in session, which must belong to the student who started.
+2. Google returns `code` and `picked_file_ids` to the existing callback URL, so no new redirect URI is needed.
+3. The server exchanges the code, reads each file (`files.get`, or `files.export` for Google Docs → Word and Sheets/Slides → PDF; at most 10 files of 20 MB), extracts the text like an upload, and forgets the token. It isn't revoked: revoking any token removes the student's whole grant, Classroom included.
+4. Picking a file again replaces the earlier copy. Acadely doesn't notice when the teacher edits the file.
+
+An attachment the student hasn't added is listed as not read, and its content is never guessed from the title. Uploading a copy always remains possible.
+
+**Not yet verified on real Google:** whether a Web application client with a `localhost` redirect is accepted in this flow (the guide says the picker adds no restrictions of its own), and whether the picker grants access to files the teacher owns and shared through Classroom.
 
 ### 2.4 Gmail — optional, separate, off by default *(✅ Phase 9)*
 - The narrowest scope that allows reading message bodies is `gmail.readonly`, which Google classifies as **restricted**. `gmail.metadata` is also restricted and exposes no bodies.
@@ -103,17 +111,16 @@ Classroom scopes are expected to be **sensitive**. Production use beyond test us
 
 ## 4. Manual Google Cloud setup (done once by the developer)
 1. Create a Google Cloud project at https://console.cloud.google.com.
-2. **APIs & Services → Library:** enable **Google Classroom API**. Drive API and Picker API are needed for attachments (Phase 5); Gmail API only for Phase 9.
+2. **APIs & Services → Library:** enable **Google Classroom API**. For **Add from Google Drive**, also enable **Google Picker API** and **Google Drive API**; without them students can still upload copies. Gmail API only for Phase 9.
    2a. **(Phase 9, optional)** Enable the **Gmail API**, then under **Google Auth Platform → Data access → Add or remove scopes** add `https://www.googleapis.com/auth/gmail.readonly` (it is listed as *restricted*). Keep the app in **Testing**: test users can use it without verification. Without the API enabled, scans fail with `permission_denied` and Settings says so.
 3. **OAuth consent screen** (Google Auth Platform):
    - User type **External**, publishing status **Testing**.
    - Add your Google account under **Test users**. Only test users can sign in while in Testing.
-   - Under **Data access**, add the scopes from §2.1–2.2: `openid`, `email`, `profile` and the four `classroom.*.readonly` scopes.
+   - Under **Data access**, add the scopes from §2.1–2.2: `openid`, `email`, `profile` and the four `classroom.*.readonly` scopes. For Drive attachments, also add `https://www.googleapis.com/auth/drive.file`.
 4. **Credentials → Create credentials → OAuth client ID**, type **Web application**:
    - Authorized redirect URI: `http://localhost:3000/api/auth/google/callback`. It must equal `APP_URL` + `/api/auth/google/callback`, character for character.
 5. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the repository-root **`.env`**, never in chat or commits. `TOKEN_ENCRYPTION_KEYS` must also be set; see `.env.example` for the generator command.
 6. Restart `npm run dev:web` and `npm run dev:worker` so they read the new values. `/signin` then shows an active "Continue with Google" button.
-7. (Phase 5) For the Picker, create an API key restricted to the Picker API and to the `http://localhost:3000` referrer.
 
 **If sign-in fails:** `/signin?error=misconfigured` means the client ID, secret or redirect URI doesn't match. `access_denied` means consent was cancelled. `permission_denied` during sync means a scope was unticked or the school blocks third-party apps.
 

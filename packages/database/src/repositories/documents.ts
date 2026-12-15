@@ -63,6 +63,19 @@ export function findDuplicateDocument(
   );
 }
 
+/** The copy stored when this Drive file was last picked for this assignment. */
+export function findDocumentByDriveId(
+  db: Db,
+  userId: ObjectId,
+  assignmentId: ObjectId,
+  driveFileId: string,
+): Promise<Omit<DocumentDoc, "extractedText"> | null> {
+  return documents(db).findOne(
+    { userId, assignmentId, driveFileId },
+    { projection: { extractedText: 0 } },
+  );
+}
+
 export async function deleteDocument(
   db: Db,
   userId: ObjectId,

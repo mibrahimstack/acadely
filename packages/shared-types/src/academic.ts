@@ -150,7 +150,7 @@ export interface AttachmentSummary {
   fileType: string;
   processingStatus: "pending" | "processed" | "unsupported" | "inaccessible" | "failed";
   note: string | null;
-  /** "upload": a copy the student shared with Acadely (deletable). Defaults to "classroom". */
+  /** "upload": a copy the student shared, uploaded or picked from Drive (deletable). Defaults to "classroom". */
   origin?: "classroom" | "upload";
 }
 
@@ -220,6 +220,8 @@ export interface PlanRun {
 export interface AssignmentDetail extends AssignmentSummary {
   originalDescription: string | null;
   attachments: AttachmentSummary[];
+  /** Some attachments can be added through Google's file picker (real app only). */
+  canPickFromDrive?: boolean;
   analysis: AssignmentAnalysis | null;
   /** Latest analysis run (real app only). */
   analysisRun?: AnalysisRun | null;

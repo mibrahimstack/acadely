@@ -129,7 +129,7 @@ Only the latest `planVersion` per assignment is kept. **No `description` and no 
 Indexes: `{ userId: 1, assignmentId: 1, status: 1 }`; `{ assignmentId: 1, planVersion: -1, order: 1 }`; `{ executionId: 1 }`.
 
 ### documents *(✅ P5 uploads: no `storageLocation`, because the original file isn't kept (docs/security.md §5); `fileType` is pdf, docx or txt detected from the bytes; plus `truncated`; unreadable files are refused, not stored)*
-`userId`, `assignmentId?`, `courseId?`, `origin` (`classroom_attachment` \| `upload` \| `drive_picker`), `providerFileId?`, `fileName`, `fileType` (verified MIME type), `sizeBytes`, `sha256`, `storageLocation` (local disk/object-store key; never public), `extractedText`, `pages` (`[{ page, charStart, charEnd }]`), `processingStatus` (`pending` \| `processed` \| `unsupported` \| `inaccessible` \| `failed`), `processingError?`, `version`, `embeddedAt?`.
+`userId`, `assignmentId?`, `courseId?`, `origin` (`upload` \| `drive`), `driveFileId?` (Drive picks only; picking the file again replaces its copy), `fileName`, `fileType` (verified MIME type), `sizeBytes`, `sha256`, `storageLocation` (local disk/object-store key; never public), `extractedText`, `pages` (`[{ page, charStart, charEnd }]`), `processingStatus` (`pending` \| `processed` \| `unsupported` \| `inaccessible` \| `failed`), `processingError?`, `version`, `embeddedAt?`.
 Indexes: `{ userId: 1, assignmentId: 1 }`; `{ userId: 1, sha256: 1 }`.
 
 ### ➕ coursePosts *(✅ P7)*

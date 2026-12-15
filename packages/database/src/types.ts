@@ -47,7 +47,7 @@ export interface SessionDoc {
   userAgent: string | null;
 }
 
-export type OAuthPurpose = "signin" | "reconnect" | "connect_gmail";
+export type OAuthPurpose = "signin" | "reconnect" | "connect_gmail" | "pick_drive";
 
 export interface OAuthStateDoc {
   _id: ObjectId;
@@ -59,6 +59,8 @@ export interface OAuthStateDoc {
   purpose: OAuthPurpose;
   userId: ObjectId | null;
   returnTo: string;
+  /** pick_drive only: the assignment the picked files belong to. */
+  assignmentId?: ObjectId;
   createdAt: Date;
 }
 
@@ -410,7 +412,10 @@ export interface DocumentDoc {
   userId: ObjectId;
   assignmentId: ObjectId;
   courseId: ObjectId;
-  origin: "upload";
+  /** "drive": picked by the student in Google's file picker. Both keep only the text. */
+  origin: "upload" | "drive";
+  /** Set when origin is "drive": matches the Classroom attachment it was picked from. */
+  driveFileId?: string;
   fileName: string;
   /** Detected from the bytes, never from the name or the browser's MIME type. */
   fileType: "pdf" | "docx" | "txt" | "unknown";

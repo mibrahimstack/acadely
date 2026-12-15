@@ -12,6 +12,7 @@ export interface NewOAuthState {
   purpose: OAuthPurpose;
   userId: ObjectId | null;
   returnTo: string;
+  assignmentId?: ObjectId;
 }
 
 export async function saveOAuthState(db: Db, s: NewOAuthState, now = new Date()): Promise<void> {
@@ -24,8 +25,20 @@ export async function saveOAuthState(db: Db, s: NewOAuthState, now = new Date())
     purpose: s.purpose,
     userId: s.userId,
     returnTo: s.returnTo,
+    ...(s.assignmentId ? { assignmentId: s.assignmentId } : {}),
     createdAt: now,
   });
+}
+
+/**
+ * What a state was created for, without using it up. Only decides which flow handles the
+ * callback; that flow then consumes the state with all its checks.
+ */
+export async function peekOAuthPurpose(db: Db, state: string): Promise<OAuthPurpose | null> {
+  const doc = await db
+    .collection<OAuthStateDoc>("oauthStates")
+    .findOne({ stateHash: sha256(state) }, { projection: { purpose: 1 } });
+  return doc?.purpose ?? null;
 }
 
 /**
