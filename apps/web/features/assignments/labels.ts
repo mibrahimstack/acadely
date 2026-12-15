@@ -1,4 +1,5 @@
 import type {
+  AssignmentDetail,
   AssignmentStatus,
   AssignmentSummary,
   RequirementType,
@@ -19,6 +20,7 @@ export const verificationLabel: Record<VerificationStatus, string> = {
   analyzed: "Verified",
   needs_clarification: "Needs clarification",
   conflict: "Conflicting sources",
+  no_instructions: "No instructions to read",
   validation_failed: "Validation failed",
 };
 
@@ -28,6 +30,8 @@ export const verificationHelp: Record<VerificationStatus, string> = {
   needs_clarification:
     "Some instructions are ambiguous. Acadely won't pick an interpretation for you.",
   conflict: "Two sources disagree. Choose which one is right.",
+  no_instructions:
+    "There was no text to analyze: no description, and no file Acadely could read. Add the file yourself to analyze it.",
   validation_failed:
     "Some information couldn't be verified (for example, an unreadable attachment).",
 };
@@ -48,7 +52,17 @@ export function needsReview(a: AssignmentSummary): boolean {
     a.sourceStatus === "available" &&
     (a.verificationStatus === "needs_clarification" ||
       a.verificationStatus === "conflict" ||
+      a.verificationStatus === "no_instructions" ||
       a.verificationStatus === "validation_failed")
+  );
+}
+
+/** Whether there is any text an analysis could read: a description or a readable uploaded file. */
+export function hasReadableInstructions(
+  a: Pick<AssignmentDetail, "originalDescription" | "attachments">,
+): boolean {
+  return (
+    !!a.originalDescription?.trim() || a.attachments.some((f) => f.processingStatus === "processed")
   );
 }
 

@@ -274,7 +274,7 @@ def test_delimiters_inside_sources_are_neutralized() -> None:
     assert llm.prompts[0].count("</source>") == 1  # only the real closing tag
 
 
-def test_nothing_to_analyze_fails_validation_without_calling_the_model() -> None:
+def test_no_text_is_reported_as_no_instructions_without_calling_the_model() -> None:
     llm = FakeLlm(extraction())
     r = analyze(
         request(
@@ -282,7 +282,8 @@ def test_nothing_to_analyze_fails_validation_without_calling_the_model() -> None
         ),
         llm,
     )
-    assert r.verification_status == "validation_failed"
+    assert r.verification_status == "no_instructions"
+    assert r.requirements == []
     assert llm.prompts == []
 
 

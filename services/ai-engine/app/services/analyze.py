@@ -170,7 +170,7 @@ def analyze(req: AnalyzeRequest, llm: LlmClient) -> AnalysisResult:
         return AnalysisResult(
             assignment_id=req.assignment_id,
             source_version_id=req.source_version_id,
-            verification_status="validation_failed",
+            verification_status="no_instructions",
             requirements=[],
             deadline_mentions=[],
             ambiguities=[],

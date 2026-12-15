@@ -486,9 +486,11 @@ export function activityEntries(
         const outcome =
           m.outcome === "needs_clarification"
             ? "some points need clarification"
-            : m.outcome === "validation_failed"
-              ? "no requirement could be verified against the source"
-              : "requirements verified against the source";
+            : m.outcome === "no_instructions"
+              ? "there was no description or readable file to analyze"
+              : m.outcome === "validation_failed"
+                ? "no requirement could be verified against the source"
+                : "requirements verified against the source";
         description = `Analyzed ${title ?? "an assignment"}: ${n("verified")} requirement${n("verified") === 1 ? "" : "s"} with evidence; ${outcome}.`;
         assignmentId = related;
         status = m.outcome === "analyzed" ? "succeeded" : "pending";

@@ -12,6 +12,7 @@ import {
   CircleDashed,
   CircleHelp,
   Clock,
+  FileQuestion,
   GitCompareArrows,
   Unlink,
   XCircle,
@@ -27,6 +28,7 @@ const verificationStyle: Record<VerificationStatus, { className: string; icon: t
   analyzed: { className: "bg-success-soft text-success", icon: CheckCircle2 },
   needs_clarification: { className: "bg-warning-soft text-warning", icon: CircleHelp },
   conflict: { className: "bg-warning-soft text-warning", icon: GitCompareArrows },
+  no_instructions: { className: "bg-warning-soft text-warning", icon: FileQuestion },
   validation_failed: { className: "bg-destructive-soft text-destructive", icon: XCircle },
 };
 

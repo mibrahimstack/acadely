@@ -70,7 +70,12 @@ export type EngineEvidence = z.infer<typeof evidence>;
 export const analysisResultSchema = z.object({
   assignment_id: z.string(),
   source_version_id: z.string(),
-  verification_status: z.enum(["analyzed", "needs_clarification", "validation_failed"]),
+  verification_status: z.enum([
+    "analyzed",
+    "needs_clarification",
+    "no_instructions",
+    "validation_failed",
+  ]),
   requirements: z.array(
     z.object({
       text: z.string(),

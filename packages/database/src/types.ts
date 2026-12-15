@@ -261,7 +261,12 @@ export interface AssignmentDoc {
   submission: SubmissionSnapshot | null;
   status: AssignmentStatusValue;
   verificationStatus:
-    "pending" | "analyzed" | "needs_clarification" | "conflict" | "validation_failed";
+    | "pending"
+    | "analyzed"
+    | "needs_clarification"
+    | "conflict"
+    | "no_instructions"
+    | "validation_failed";
   sourceStatus: "available" | "unavailable";
   /**
    * Phase 9: a deadline the student chose when an email disagreed with Classroom. Applies
@@ -350,7 +355,8 @@ export interface AssignmentRequirementDoc {
 }
 
 export type AnalysisRunStatus = "queued" | "running" | "completed" | "failed";
-export type AnalysisOutcome = "analyzed" | "needs_clarification" | "validation_failed";
+export type AnalysisOutcome =
+  "analyzed" | "needs_clarification" | "no_instructions" | "validation_failed";
 
 /** The sources an analysis read, so a result can be traced back and re-checked. */
 export interface AnalysisSourceRef {

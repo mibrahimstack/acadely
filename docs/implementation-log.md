@@ -379,3 +379,17 @@
 - Checked each landing-page claim against the code and corrected the ones that described unbuilt or old states: "In development" (now "Open source · self-hosted"), "files you share" and "Drive access only to files you pick" (no Drive scope is requested; Drive attachments are uploaded as copies), "using a remote provider" (the engine only uses Ollama), "marked when it's general knowledge" (the assistant says "Not in your materials" instead), "drafts labeled as AI-assisted" (no drafts; analyses and plans name their model), and the "Google sign-in is being built next" FAQ.
 - docs/google-integration.md §2.3 now says Drive access is not implemented.
 - The landing E2E test fails if any of those phrases come back.
+
+## 2026-12-15: assignments whose instructions are only in a file
+**Found while testing with a real account**
+- An assignment with no description and only a Drive attachment was shown as "Validation failed", and only the Checks & files tab said why. Nothing had failed: there was no text, so the model was never called. This is common: 79 of 111 synced assignments had no description, 69 of them with a Drive attachment.
+
+**Done**
+- New analysis outcome `no_instructions` ("No instructions to read"), set by the engine when there is no text. `validation_failed` now only means that text was read and nothing could be verified. Analyses stored before this keep their old status until run again.
+- The Instructions tab names the unread attachments and offers the upload there, before or after an analysis.
+
+**Verified**
+- `npm run check`; engine checks (165 tests); desktop E2E for the app and accessibility specs: 50 passed, including a new test for this case. Checked on the real assignment that showed the problem.
+
+**Not done**
+- Reading Drive attachments directly (docs/google-integration.md §2.3). Until then the student uploads each file.

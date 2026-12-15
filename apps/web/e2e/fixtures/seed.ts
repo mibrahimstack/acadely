@@ -57,6 +57,8 @@ export async function seedStudent(
     analysis?: boolean;
     /** A stored plan for the analyzed assignment; "approval": plus a run awaiting approval. */
     plan?: "stored" | "approval";
+    /** "Seeded problem set" has no description: its instructions are only in a Drive file. */
+    fileOnly?: boolean;
     /** A stored assistant conversation: one cited answer and one refusal (no engine call). */
     conversation?: boolean;
     /** Two unread notifications as the worker would store them: a reminder and a summary. */
@@ -111,7 +113,7 @@ export async function seedStudent(
           raw: {},
         })),
       );
-      if (opts.assignments) await seedAssignments(d, user._id, accountId);
+      if (opts.assignments) await seedAssignments(d, user._id, accountId, opts.fileOnly);
       if (opts.assignments && opts.analysis) await seedAnalysis(d, user._id);
       if (opts.assignments && opts.analysis && opts.plan) await seedPlan(d, user._id, opts.plan);
       if (opts.assignments && opts.conversation) await seedConversation(d, user._id);
@@ -216,6 +218,7 @@ async function seedAssignments(
   d: Awaited<ReturnType<typeof db>>,
   userId: ObjectId,
   accountId: ObjectId,
+  fileOnly = false,
 ) {
   const [course] = await listCourses(d, userId);
   if (!course) throw new Error("seed: no course");
@@ -229,7 +232,7 @@ async function seedAssignments(
   const item = (id: string, title: string, day: number): IncomingAssignment => ({
     providerAssignmentId: id,
     title,
-    description: `Seeded instructions for ${title}.`,
+    description: fileOnly && id === "e2e-a2" ? null : `Seeded instructions for ${title}.`,
     due: due(day),
     sourceUrl: null,
     providerCreatedAt: null,

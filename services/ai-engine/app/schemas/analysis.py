@@ -151,7 +151,10 @@ class InjectionFinding(BaseModel):
 class AnalysisResult(BaseModel):
     assignment_id: str
     source_version_id: str
-    verification_status: Literal["analyzed", "needs_clarification", "validation_failed"]
+    # no_instructions: there was no text to read, so the model was never asked.
+    verification_status: Literal[
+        "analyzed", "needs_clarification", "no_instructions", "validation_failed"
+    ]
     requirements: list[ValidatedRequirement]
     deadline_mentions: list[Evidence]
     ambiguities: list[ValidatedAmbiguity]

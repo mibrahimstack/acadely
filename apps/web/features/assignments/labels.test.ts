@@ -1,6 +1,6 @@
 import type { AssignmentSummary } from "@acadely/shared-types";
 import { describe, expect, it } from "vitest";
-import { compareByDue, isOverdue, needsReview } from "./labels";
+import { compareByDue, hasReadableInstructions, isOverdue, needsReview } from "./labels";
 
 const base: AssignmentSummary = {
   id: "a",
@@ -47,8 +47,25 @@ describe("assignment helpers", () => {
     expect(list.sort(compareByDue("UTC")).map((a) => a.id)).toEqual(["early", "late", "none"]);
   });
 
+  it("has instructions to read only with a description or a file that was read", () => {
+    const file = (processingStatus: "pending" | "processed" | "failed") => ({
+      id: "f",
+      fileName: "quiz.docx",
+      fileType: "Word document",
+      processingStatus,
+      note: null,
+    });
+    const has = (originalDescription: string | null, files: ReturnType<typeof file>[]) =>
+      hasReadableInstructions({ originalDescription, attachments: files });
+    expect(has("Write an essay.", [])).toBe(true);
+    expect(has(null, [file("pending")])).toBe(false);
+    expect(has("  ", [file("failed")])).toBe(false);
+    expect(has(null, [file("pending"), file("processed")])).toBe(true);
+  });
+
   it("flags clarification, conflicts and failed validation for review", () => {
     expect(needsReview({ ...base, verificationStatus: "conflict" })).toBe(true);
+    expect(needsReview({ ...base, verificationStatus: "no_instructions" })).toBe(true);
     expect(needsReview({ ...base, verificationStatus: "analyzed" })).toBe(false);
   });
 });

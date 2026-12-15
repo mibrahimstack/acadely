@@ -186,6 +186,33 @@ test.describe("signed-in assignments (Phase 4)", () => {
     await expect(page.getByText("spec.pdf")).toBeVisible();
   });
 
+  test("instructions that exist only in a file ask the student to add that file", async ({
+    page,
+    context,
+  }) => {
+    seeded.push(
+      await seedStudent(context, {
+        connected: true,
+        courses: ["CS 301"],
+        assignments: true,
+        fileOnly: true,
+      }),
+    );
+    const notice = page.getByRole("alert").filter({ hasText: "no instructions to read yet" });
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded problem set" }).click();
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    await expect(notice).toContainText("spec.pdf");
+    await expect(notice.getByRole("button", { name: "Add a file" })).toBeVisible();
+
+    // An assignment with a description has something to read: no notice.
+    await page.goto("/app/assignments");
+    await page.getByRole("link", { name: "Seeded lab report" }).click();
+    await page.waitForURL(/\/app\/assignments\/[a-f0-9]{24}$/);
+    await expect(page.getByText("Seeded instructions for Seeded lab report.")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+  });
+
   test("dashboard says how many assignments aren't analyzed instead of 'nothing to review'", async ({
     page,
     context,

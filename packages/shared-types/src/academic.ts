@@ -27,7 +27,12 @@ export type AssignmentStatus =
   "not_started" | "in_progress" | "completed_by_student" | "turned_in" | "returned";
 
 export type VerificationStatus =
-  "pending" | "analyzed" | "needs_clarification" | "conflict" | "validation_failed";
+  | "pending"
+  | "analyzed"
+  | "needs_clarification"
+  | "conflict"
+  | "no_instructions"
+  | "validation_failed";
 
 export type SourceStatus = "available" | "unavailable";
 

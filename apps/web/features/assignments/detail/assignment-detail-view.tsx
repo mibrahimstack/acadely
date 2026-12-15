@@ -35,6 +35,7 @@ import { AnalysisControl } from "./analysis-control";
 import { AttachmentsPanel, ValidationPanel } from "./checks-panel";
 import { ConflictsPanel } from "./conflicts-panel";
 import { InstructionsPanel } from "./instructions-panel";
+import { NoInstructionsNotice } from "./no-instructions-notice";
 import { HistoryPanel, type HistoryEntry } from "./history-panel";
 import { PlanControl } from "./plan-control";
 import { TaskPlan } from "./task-plan";
@@ -267,6 +268,7 @@ export function AssignmentDetailView({
           ) : null}
         </TabsList>
         <TabsContent value="instructions" className="space-y-4">
+          {!demo ? <NoInstructionsNotice assignment={a} /> : null}
           <InstructionsPanel
             description={a.originalDescription}
             analysis={a.analysis}

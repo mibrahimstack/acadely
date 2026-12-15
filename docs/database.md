@@ -67,7 +67,7 @@ Indexes: `{ userId: 1, provider: 1, providerCourseId: 1 }` unique.
 | sourceVersion | int | Increments when the content hash changes |
 | currentSourceVersionId | ObjectId | → sourceVersions |
 | status | `not_started` \| `in_progress` \| `completed_by_student` \| `turned_in` \| `returned` | Student or submission status. `turned_in`/`returned` come only from Classroom `studentSubmissions`. |
-| verificationStatus | `pending` \| `analyzed` \| `needs_clarification` \| `conflict` \| `validation_failed` | |
+| verificationStatus | `pending` \| `analyzed` \| `needs_clarification` \| `conflict` \| `no_instructions` \| `validation_failed` | |
 | sourceStatus | `available` \| `unavailable` | Coursework missing from Classroom is marked `unavailable`, not deleted. |
 | createdAt, updatedAt | Date | |
 
@@ -106,7 +106,7 @@ Indexes: `{ assignmentId: 1, analysisId: 1 }`.
 Indexes: `{ userId: 1, sourceId: 1 }`.
 
 ### ➕ assignmentAnalyses *(✅ P5)*
-One per analysis run: `assignmentId`, `userId`, `sourceVersionId` and `sourceVersion` (the version it read), `trigger` (student or sync), `runStatus` (queued, running, completed, failed), `active: true` only while queued or running, `outcome` (analyzed, needs_clarification, validation_failed), `model` (Ollama tag), `promptVersion`, `sources[]` (`{ sourceId, sourceType, label, contentHash, chars }`: exactly what was read), `unreadAttachments[]`, `ambiguities[]` (`{ question, evidenceId }`), `deadlineEvidenceIds[]`, `missingFields[]`, `validation[]` (`{ name, status, detail }`), `injectionFindings[]`, `proposedCount`, `rejectedCount`, `durationMs`, `errorCategory` (category only), `createdAt`, `startedAt`, `finishedAt`.
+One per analysis run: `assignmentId`, `userId`, `sourceVersionId` and `sourceVersion` (the version it read), `trigger` (student or sync), `runStatus` (queued, running, completed, failed), `active: true` only while queued or running, `outcome` (analyzed, needs_clarification, no_instructions, validation_failed), `model` (Ollama tag), `promptVersion`, `sources[]` (`{ sourceId, sourceType, label, contentHash, chars }`: exactly what was read), `unreadAttachments[]`, `ambiguities[]` (`{ question, evidenceId }`), `deadlineEvidenceIds[]`, `missingFields[]`, `validation[]` (`{ name, status, detail }`), `injectionFindings[]`, `proposedCount`, `rejectedCount`, `durationMs`, `errorCategory` (category only), `createdAt`, `startedAt`, `finishedAt`.
 Indexes: `{ assignmentId: 1, createdAt: -1 }`; `{ userId: 1, assignmentId: 1, runStatus: 1 }`; `{ assignmentId: 1 }` **unique, partial on `active: true`**, so a second request while one runs returns the same run instead of starting another.
 
 ### ➕ conflicts *(✅ P9: email vs. Classroom due dates)*
