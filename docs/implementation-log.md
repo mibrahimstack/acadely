@@ -428,5 +428,7 @@
 **Verified**
 - A fresh clone, installed with `npm ci` and built and started with no `.env`: landing, demo and sign-in pages load without browser errors.
 
+- Live on Vercel at https://acadely-five.vercel.app: landing, sign-in and all demo pages, on desktop and phone sizes, with no browser errors or sideways scrolling; the preview image loads for LinkedIn's user agent. The first deployment failed its type check because Vercel installs only the web app's own packages and `vitest` was declared only at the root; it is now a dev dependency of `apps/web`.
+
 **Not verified**
-- The deployment on Vercel itself.
+- How LinkedIn itself shows the preview.

@@ -2,7 +2,7 @@
 
 **An evidence-based AI academic assistant.** Acadely connects to a student's Google Classroom (and optionally Gmail), keeps track of assignments and deadlines, analyzes assignment requirements with traceable evidence, and helps the student plan and learn. It never invents academic information.
 
-> **Status: complete (Phases 0–12).** Classroom sync with version history, quote-backed requirement analysis, a planning agent with approval, a cited assistant over the student's own materials, reminders, school-email deadlines with conflict resolution, a security and QA pass ([test report](docs/test-report.md)), and a production deployment ([deployment.md](docs/deployment.md)). Try it without an account at `/demo` ([demo script](docs/demo-script.md)).
+> **Status: complete (Phases 0–12).** Classroom sync with version history, quote-backed requirement analysis, a planning agent with approval, a cited assistant over the student's own materials, reminders, school-email deadlines with conflict resolution, a security and QA pass ([test report](docs/test-report.md)), and a production deployment ([deployment.md](docs/deployment.md)). **[Try the live demo](https://acadely-five.vercel.app)**: sample data, no account needed ([demo script](docs/demo-script.md)).
 
 ![Assignment page: a conflict between Classroom and an email, the original instructions with highlighted evidence, and the AI's interpretation](docs/images/analysis.png)
 

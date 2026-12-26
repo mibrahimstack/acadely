@@ -117,6 +117,8 @@ To share a link without running a server: the landing page and `/demo` need no d
 3. Add **no environment variables**. Never put a real `.env` there: this deployment doesn't use it.
 4. **Deploy.** Later pushes to `main` redeploy it.
 
+From a computer instead, without connecting GitHub: in a fresh clone with no `.env`, run `npx vercel login`, `npx vercel project create acadely`, `npx vercel project update acadely --root-directory apps/web --framework nextjs --source-files-outside-root-directory`, `npx vercel link --project acadely` and `npx vercel deploy --prod`. Pushes don't redeploy it then; run the last command again. The live demo, https://acadely-five.vercel.app, is deployed this way.
+
 `/api/health` answers 503 on this deployment, correctly: there are no data stores. The link preview (LinkedIn, WhatsApp) comes from `apps/web/app/opengraph-image.png`; to refresh it, see `apps/web/e2e/screenshots.spec.ts`.
 
 ## Verification
