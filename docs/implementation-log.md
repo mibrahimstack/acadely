@@ -411,4 +411,8 @@
 - `npm run check`; web server integration tests 30 (8 new: token never stored, replay, another student or browser, changed files, limits, each error); worker 85; database 45; full E2E 101 passed, 8 skipped.
 
 **Not verified**
-- The flow on real Google: whether this client type is accepted, and whether teacher-owned Classroom files can be opened this way.
+- A completed download from real Google, and so whether teacher-owned Classroom files can be opened this way.
+
+**Follow-up: first run on real Google**
+- The client type is accepted: the picker opened, returned the chosen file's id, and the token exchange succeeded.
+- The download failed because the Google Drive API wasn't enabled in the Cloud project. The message on the assignment page named that cause, and nothing was stored. The file was uploaded by hand instead.

@@ -84,7 +84,9 @@ Classroom attachments are Drive files. Reading their content requires Drive acce
 
 An attachment the student hasn't added is listed as not read, and its content is never guessed from the title. Uploading a copy always remains possible.
 
-**Not yet verified on real Google:** whether a Web application client with a `localhost` redirect is accepted in this flow (the guide says the picker adds no restrictions of its own), and whether the picker grants access to files the teacher owns and shared through Classroom.
+**Partly verified on real Google (one test user):** a Web application client with a `localhost` redirect is accepted: the picker opened, returned `code` and `picked_file_ids` to the callback, and the token exchange succeeded. The download then failed because the Google Drive API wasn't enabled in the Cloud project; Acadely reported that reason (`drive_api_disabled`) and stored nothing.
+
+**Not yet verified on real Google:** a completed download, and so whether the picker grants access to files the teacher owns and shared through Classroom. Uploading a copy is the fallback and was used for the same assignment: the PDF was read and analyzed.
 
 ### 2.4 Gmail — optional, separate, off by default *(✅ Phase 9)*
 - The narrowest scope that allows reading message bodies is `gmail.readonly`, which Google classifies as **restricted**. `gmail.metadata` is also restricted and exposes no bodies.
