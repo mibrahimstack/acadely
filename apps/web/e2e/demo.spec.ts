@@ -72,7 +72,7 @@ test.describe("assignment detail", () => {
   test("highlights the exact quote behind a requirement", async ({ page }) => {
     await page.goto("/demo/assignments/a_wr_essay");
     await page.getByRole("button", { name: /At least five sources/ }).click();
-    await expect(page.locator("mark.ring-1")).toHaveText("Include at least five sources.");
+    await expect(page.locator("mark.marker-strong")).toHaveText("Include at least five sources.");
   });
 
   test("requires the student to resolve conflicting sources", async ({ page }) => {

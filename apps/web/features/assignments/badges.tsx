@@ -152,7 +152,7 @@ export function CourseTag({ course }: { course: CourseSummary | undefined }) {
   return (
     <span className="text-muted-foreground inline-flex min-w-0 items-center gap-1.5 text-xs">
       <span
-        className="size-2 shrink-0 rounded-full"
+        className="size-2 shrink-0 rounded-full dark:brightness-150"
         style={{ backgroundColor: course.color }}
         aria-hidden
       />

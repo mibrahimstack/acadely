@@ -92,9 +92,9 @@ export function DashboardView(p: Props) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="settle space-y-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-3xl font-bold tracking-tight">
           {greeting(nowDate, p.timezone)}, {p.firstName}
         </h1>
         <p className="text-muted-foreground text-sm">
@@ -110,23 +110,24 @@ export function DashboardView(p: Props) {
 
       <section
         aria-label="Summary"
+        // One ruled strip, not separate cards: hairlines are the grid gap showing through.
         className={cn(
-          "grid grid-cols-2 gap-3 md:grid-cols-3",
+          "bg-border ring-foreground/10 grid grid-cols-2 gap-px overflow-hidden rounded-xl ring-1",
           stats.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4",
         )}
       >
         {stats.map((s) => (
-          <Card key={s.label} className="gap-1 py-4">
-            <CardContent className="space-y-1 px-4">
-              <p className="text-muted-foreground text-xs font-medium">{s.label}</p>
-              <p className={cn("text-2xl font-semibold tabular-nums", s.tone)}>{s.value}</p>
-              <p className="text-muted-foreground text-xs">{s.hint}</p>
-            </CardContent>
-          </Card>
+          <div key={s.label} className="bg-card space-y-1.5 p-4 last:odd:max-lg:col-span-2">
+            <p className="text-sm font-medium">{s.label}</p>
+            <p className={cn("text-4xl font-bold tracking-tight tabular-nums", s.tone)}>
+              {s.value}
+            </p>
+            <p className="text-muted-foreground text-xs">{s.hint}</p>
+          </div>
         ))}
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-6">
           {overdue.length > 0 ? (
             <Card className="border-destructive/30">
@@ -175,10 +176,12 @@ export function DashboardView(p: Props) {
                     <li key={a.id}>
                       <Link
                         href={`${p.basePath}/assignments/${a.id}`}
-                        className="hover:bg-muted/50 -mx-2 flex flex-col gap-1.5 rounded-md px-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="group hover:bg-muted/60 -mx-2 flex flex-col gap-1.5 rounded-md px-2 py-3 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0 space-y-1">
-                          <p className="truncate text-sm font-medium">{a.title}</p>
+                          <p className="truncate text-sm font-medium">
+                            <span className="marker marker-hover">{a.title}</span>
+                          </p>
                           <CourseTag course={courseById.get(a.courseId)} />
                         </div>
                         <VerificationBadge status={a.verificationStatus} />
@@ -224,10 +227,12 @@ function AssignmentRows({
         <li key={a.id}>
           <Link
             href={`${basePath}/assignments/${a.id}`}
-            className="hover:bg-muted/50 -mx-2 flex flex-col gap-1.5 rounded-md px-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="group hover:bg-muted/60 -mx-2 flex flex-col gap-1.5 rounded-md px-2 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0 space-y-1">
-              <p className="truncate text-sm font-medium">{a.title}</p>
+              <p className="truncate text-sm font-medium">
+                <span className="marker marker-hover">{a.title}</span>
+              </p>
               <CourseTag course={courseById.get(a.courseId)} />
             </div>
             <DueLabel
@@ -275,11 +280,16 @@ function WeekStrip({ assignments, now, timezone, basePath, courses }: Props) {
                 key={d}
                 className={cn(
                   "rounded-md py-2",
-                  d === today ? "bg-accent text-accent-foreground" : "bg-muted/40",
+                  d === today ? "bg-highlight text-highlight-foreground" : "bg-muted/60",
                 )}
                 aria-label={`${formatCalendarDate(d)}: ${items.length} deadline${items.length === 1 ? "" : "s"}`}
               >
-                <p className="text-muted-foreground text-[10px] font-medium uppercase">
+                <p
+                  className={cn(
+                    "text-[11px] font-medium",
+                    d === today ? "text-inherit" : "text-muted-foreground",
+                  )}
+                >
                   {formatCalendarDate(d, { weekday: "short", month: undefined, day: undefined })}
                 </p>
                 <p className="text-sm font-semibold tabular-nums">{Number(d.slice(8))}</p>
@@ -287,7 +297,7 @@ function WeekStrip({ assignments, now, timezone, basePath, courses }: Props) {
                   {items.map((a) => (
                     <span
                       key={a.id}
-                      className="size-1.5 rounded-full"
+                      className="size-2 rounded-full dark:brightness-150"
                       style={{ backgroundColor: color.get(a.courseId) }}
                     />
                   ))}

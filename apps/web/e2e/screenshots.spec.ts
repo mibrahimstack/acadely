@@ -39,20 +39,28 @@ test("screenshot phone", async ({ page }) => {
 test("link preview image", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 630 });
   const shot = readFileSync(out("dashboard")).toString("base64");
-  await page.setContent(`
-    <body style="margin:0;width:1200px;height:630px;overflow:hidden;position:relative;color:#fff;
-      font-family:'Segoe UI',system-ui,sans-serif;background:linear-gradient(135deg,#4338ca,#7c3aed)">
-      <div style="position:absolute;left:64px;top:0;width:470px;height:630px;display:flex;
-        flex-direction:column;justify-content:center">
-        <div style="font-size:34px;font-weight:600">Acadely</div>
-        <div style="font-size:52px;font-weight:700;line-height:1.12;margin:22px 0">
-          Every deadline and requirement, traced to its source</div>
-        <div style="font-size:25px;line-height:1.4;opacity:.9">
-          AI academic assistant for Google Classroom. Try the demo with sample data.</div>
-      </div>
-      <img src="data:image/png;base64,${shot}" style="position:absolute;left:590px;top:85px;
-        width:820px;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.35)">
-    </body>`);
+  await page.goto("/"); // for the site's own typeface
+  const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  await page.evaluate(
+    ([family, png]) => {
+      document.documentElement.className = document.documentElement.className.replace("dark", "");
+      document.body.innerHTML = `
+        <div style="position:fixed;inset:0;overflow:hidden;background:#0c2e25;color:#f1f8f4;font-family:${family}">
+          <div style="position:absolute;left:60px;top:0;width:520px;height:630px;display:flex;
+            flex-direction:column;justify-content:center">
+            <div style="font-size:32px;font-weight:700">Acadely</div>
+            <div style="font-size:50px;font-weight:800;line-height:1.08;letter-spacing:-.025em;margin:24px 0">
+              Every deadline and requirement,
+              <span style="background:linear-gradient(#f5e547,#f5e547) no-repeat 0 60%/100% 82%;color:#10231d;white-space:nowrap;padding:0 6px;margin-left:-6px">traced to its source.</span></div>
+            <div style="font-size:24px;line-height:1.4;color:#b9cfc5">
+              AI academic assistant for Google Classroom. Try the demo with sample data.</div>
+          </div>
+          <img src="data:image/png;base64,${png}" style="position:absolute;left:630px;top:80px;
+            width:860px;max-width:none;border-radius:10px">
+        </div>`;
+    },
+    [font, shot] as const,
+  );
   await page.waitForFunction(() => document.images[0]?.complete);
   await page.screenshot({ path: path.resolve("app", "opengraph-image.png") });
 });

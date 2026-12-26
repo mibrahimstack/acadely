@@ -89,7 +89,7 @@ export function CalendarView({
         )}
       >
         <span
-          className="mt-1 size-1.5 shrink-0 rounded-full"
+          className="mt-1 size-1.5 shrink-0 rounded-full dark:brightness-150"
           style={{ backgroundColor: course?.color }}
           aria-hidden
         />

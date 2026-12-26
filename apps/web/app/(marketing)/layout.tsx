@@ -13,7 +13,7 @@ const sections = [
 export default function MarketingLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="bg-background/80 sticky top-0 z-40 border-b backdrop-blur">
+      <header className="bg-background sticky top-0 z-40 border-b">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 md:px-6">
           <Link href="/" aria-label="Acadely home">
             <Brand />
@@ -23,7 +23,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
               <a
                 key={s.href}
                 href={s.href}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                className="text-muted-foreground hover:text-foreground decoration-highlight decoration-2 underline-offset-8 transition-colors hover:underline"
               >
                 {s.label}
               </a>
@@ -47,7 +47,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
         <div className="text-muted-foreground mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm md:flex-row md:items-start md:justify-between md:px-6">
           <div className="space-y-2">
             <Brand className="text-foreground" />
-            <p className="max-w-xs">An evidence-based academic assistant. In active development.</p>
+            <p className="max-w-xs">An evidence-based academic assistant, free and open source.</p>
           </div>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-2">
             <Link href="/demo/dashboard" className="hover:text-foreground">

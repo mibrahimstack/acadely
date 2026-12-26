@@ -60,17 +60,17 @@ export function InstructionsPanel({
         </CardHeader>
         <CardContent>
           {description ? (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap">
+            <p className="text-base leading-relaxed whitespace-pre-wrap">
               {segmentText(description, spans).map((seg, i) =>
                 seg.ids.length ? (
                   <mark
                     key={i}
                     className={cn(
                       // No horizontal padding: adjacent segments of overlapping quotes would split words.
-                      "rounded-sm text-inherit transition-colors",
+                      "marker",
                       activeId && seg.ids.includes(activeId)
-                        ? "bg-primary/25 ring-primary/40 ring-1"
-                        : "bg-accent",
+                        ? "marker-strong marker-sweep"
+                        : activeId && "marker-soft",
                     )}
                   >
                     {seg.text}
@@ -108,7 +108,7 @@ export function InstructionsPanel({
                     onFocus={() => setActiveId(r.id)}
                     className={cn(
                       "w-full rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                      activeId === r.id ? "border-primary/40 bg-accent/50" : "hover:bg-muted/50",
+                      activeId === r.id ? "border-primary bg-accent/50" : "hover:bg-muted/50",
                     )}
                   >
                     <div className="flex flex-wrap items-center gap-2">

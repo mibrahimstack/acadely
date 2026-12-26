@@ -18,11 +18,14 @@ function Progress({
       )}
       {...props}
     >
-      <ProgressPrimitive.Indicator
-        data-slot="progress-indicator"
-        className="size-full flex-1 bg-primary transition-all"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
-      />
+      {/* Acadely addition: the wrapper grows once on load; the indicator tracks the value. */}
+      <span className="grow-in flex size-full flex-1">
+        <ProgressPrimitive.Indicator
+          data-slot="progress-indicator"
+          className="size-full flex-1 bg-primary transition-transform duration-500"
+          style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
+        />
+      </span>
     </ProgressPrimitive.Root>
   );
 }

@@ -54,12 +54,12 @@ Courses, Assistant and Activity pages are added in Phases 3, 7 and 6. Navigation
 
 ## Design system
 
-- Tokens are in `app/globals.css` (oklch). The primary is deep indigo and the accent soft violet, over cool neutrals, with semantic `success`, `warning`, `info` and `destructive` plus `*-soft` backgrounds. Light and dark themes come from `next-themes`.
+- Tokens are in `app/globals.css` (oklch). Chalkboard green (`primary`, `ink`) on white, with one highlighter yellow (`highlight`) that marks evidence, the current place and demo mode; in dark mode the yellow is also the primary. Set in Schibsted Grotesk. There are also semantic `success`, `warning`, `info` and `destructive` plus `*-soft` backgrounds. Light and dark themes come from `next-themes`.
 - Components are shadcn/ui (Radix base, `radix-nova` style) in `components/ui`. Local changes are marked with an "Acadely change" comment:
   - `CardTitle` renders a real heading (h2 by default, configurable with `as`).
   - `hooks/use-mobile.ts` uses `useSyncExternalStore` instead of calling setState in an effect.
 - Every `SelectValue` gets explicit children, so the selected label is in the server HTML. Radix otherwise renders it only after the option list mounts.
-- Motion is CSS only. The hero uses `tw-animate-css` behind `motion-safe:`, and below-the-fold sections use a scroll-driven `.reveal` animation that only runs where `animation-timeline: view()` is supported. Content is never hidden in server HTML. The `motion` package was removed for this reason; see the implementation log.
+- Motion is CSS only and defined in `globals.css`, all behind `prefers-reduced-motion: no-preference`: `.marker-sweep` draws the highlighter over a quote, `.note-in` and `.line-draw` bring in the finding it proves, `.settle` staggers a page's blocks, `.marker-hover` highlights a row's title. Every animation ends in the element's normal state. Below-the-fold sections use a scroll-driven `.reveal` animation that only runs where `animation-timeline: view()` is supported. Content is never hidden in server HTML. The `motion` package was removed for this reason; see the implementation log.
 
 ## Accessibility
 

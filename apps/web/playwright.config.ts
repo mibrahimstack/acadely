@@ -13,6 +13,8 @@ export default defineConfig({
     // Deterministic browser time zone; the app reads it into the acadely_tz cookie.
     timezoneId: "Asia/Karachi",
     locale: "en-US",
+    // Motion is CSS-only and ends in the static state, so test that state, not a frame of it.
+    contextOptions: { reducedMotion: "reduce" },
     trace: "retain-on-failure",
   },
   projects: [

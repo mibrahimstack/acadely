@@ -1,72 +1,90 @@
-import { CheckCircle2, CircleHelp, Clock, Quote } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 /**
- * Static illustration of the assignment view, built from markup rather than a screenshot.
- * Labeled as demo content. It shows the core idea: every requirement points at its quote.
+ * Static illustration of the core idea, built from markup rather than a screenshot: every finding
+ * sits beside the sentence that proves it, and what the source doesn't say stays unknown.
+ * Labeled as demo content. The marker sweeps line by line on load (globals.css); with reduced
+ * motion, or without CSS animations, it is simply complete.
  */
+const lines: { before?: string; quote: string; after?: string; label: string; finding: string }[] =
+  [
+    {
+      before: "Implement and evaluate ",
+      quote: "three classification algorithms",
+      after: ".",
+      label: "Deliverable",
+      finding: "Three algorithms, compared",
+    },
+    {
+      quote: "Use Python with scikit-learn.",
+      label: "Language",
+      finding: "Python, scikit-learn",
+    },
+    {
+      before: "Report accuracy, precision and recall ",
+      quote: "using 5-fold cross-validation",
+      after: ".",
+      label: "Method",
+      finding: "5-fold cross-validation",
+    },
+  ];
+
+const FIRST = 500;
+const STEP = 750;
+const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as React.CSSProperties;
+
 export function ProductPreview() {
+  const row = "grid gap-2 sm:grid-cols-[minmax(0,1.35fr)_2.5rem_minmax(0,1fr)] sm:gap-0";
   return (
-    <figure className="relative">
-      <div
-        aria-hidden
-        className="from-primary/25 absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-tr via-[oklch(0.7_0.15_300/0.18)] to-transparent blur-2xl"
-      />
-      <div className="bg-card overflow-hidden rounded-2xl border shadow-xl shadow-black/5">
-        <div className="bg-muted/50 flex items-center gap-2 border-b px-4 py-2.5">
-          <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-          <span className="size-2.5 rounded-full bg-[#febc2e]" />
-          <span className="size-2.5 rounded-full bg-[#28c840]" />
-          <span className="text-muted-foreground ml-3 text-xs">
-            Project 2: Comparing classification algorithms
-          </span>
+    <figure>
+      <div className="bg-card overflow-hidden rounded-lg border shadow-[0_1px_0_var(--border),0_18px_40px_-24px_oklch(0.275_0.048_170/0.45)]">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b px-5 py-4 sm:px-7">
+          <p className="font-semibold">Project 2: Comparing classification algorithms</p>
+          <p className="text-muted-foreground text-sm">CS 301, due Friday 11:59 PM</p>
         </div>
-        <div className="grid gap-4 p-4 text-left sm:grid-cols-2 sm:p-5">
-          <div className="space-y-2">
-            <p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-              Original instructions
-            </p>
-            <p className="text-sm leading-relaxed">
-              Implement and evaluate three classification algorithms.{" "}
-              <mark className="bg-primary/20 ring-primary/40 rounded-sm px-0.5 text-inherit ring-1">
-                Use Python with scikit-learn.
-              </mark>{" "}
-              Report accuracy, precision and recall{" "}
-              <mark className="bg-accent rounded-sm px-0.5 text-inherit">
-                using 5-fold cross-validation
-              </mark>
-              . Submit a notebook and a report.
-            </p>
-            <p className="text-muted-foreground flex items-center gap-1.5 pt-1 text-xs">
-              <Clock className="size-3.5" aria-hidden /> Fri, Dec 4, 11:59 PM · in 4 days
-            </p>
-          </div>
-          <div className="space-y-2">
-            <p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-              AI interpretation
-            </p>
-            <div className="border-primary/40 bg-accent/40 rounded-lg border p-3">
-              <p className="text-success flex items-center gap-1 text-[11px] font-medium">
-                <CheckCircle2 className="size-3" aria-hidden /> Verified quote
-              </p>
-              <p className="mt-1 text-sm font-medium">Language: Python (scikit-learn)</p>
-              <p className="text-muted-foreground mt-1 flex gap-1 text-xs">
-                <Quote className="mt-0.5 size-3 shrink-0" aria-hidden /> “Use Python with
-                scikit-learn.”
-              </p>
-            </div>
-            <div className="rounded-lg border p-3">
-              <p className="text-warning flex items-center gap-1 text-[11px] font-medium">
-                <CircleHelp className="size-3" aria-hidden /> Not in the source
-              </p>
-              <p className="mt-1 text-sm font-medium">Grading criteria: unknown</p>
-              <p className="text-muted-foreground mt-1 text-xs">
-                No rubric attached. Acadely won’t invent one.
-              </p>
-            </div>
+        <div className={cn(row, "text-muted-foreground px-5 pt-5 text-sm max-sm:hidden sm:px-7")}>
+          <p>What the teacher wrote</p>
+          <span />
+          <p>What Acadely found</p>
+        </div>
+        <ul className="px-5 pt-2 pb-3 sm:px-7">
+          {lines.map((l, i) => {
+            const at = FIRST + i * STEP;
+            return (
+              <li key={l.label} className={cn(row, "group items-center py-3.5")}>
+                <p className="text-[1.05rem] leading-relaxed">
+                  {l.before}
+                  <mark className="marker marker-sweep" style={delay(at)}>
+                    {l.quote}
+                  </mark>
+                  {l.after}
+                </p>
+                <span
+                  aria-hidden
+                  className="line-draw bg-foreground/35 mx-2 h-px max-sm:hidden"
+                  style={delay(at + 450)}
+                />
+                <div className="note-in max-sm:border-l-2 max-sm:pl-3" style={delay(at + 600)}>
+                  <p className="text-muted-foreground text-xs">{l.label}</p>
+                  <p className="font-semibold">{l.finding}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div
+          className={cn(row, "note-in bg-muted/60 items-center border-t px-5 py-4 sm:px-7")}
+          style={delay(FIRST + lines.length * STEP + 250)}
+        >
+          <p className="text-muted-foreground">Nothing here about how it’s graded.</p>
+          <span />
+          <div>
+            <p className="text-muted-foreground text-xs">Grading criteria</p>
+            <p className="text-warning font-semibold">Unknown, so it says unknown</p>
           </div>
         </div>
       </div>
-      <figcaption className="text-muted-foreground mt-3 text-center text-xs">
+      <figcaption className="text-muted-foreground mt-3 text-xs">
         Illustration with demo content
       </figcaption>
     </figure>

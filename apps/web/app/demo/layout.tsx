@@ -33,7 +33,7 @@ export default function DemoLayout({ children }: LayoutProps<"/demo">) {
         <DemoBanner />
         <header className="bg-background/80 sticky top-0 z-10 flex h-14 items-center gap-2 border-b px-4 backdrop-blur">
           <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mx-1 h-4!" />
+          <Separator orientation="vertical" className="mx-1 h-4! self-center!" />
           <span className="text-sm font-medium">Workspace</span>
           <Badge variant="outline" className="text-info border-info/30">
             Sample data

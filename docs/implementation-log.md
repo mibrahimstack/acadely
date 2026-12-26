@@ -432,3 +432,16 @@
 
 **Not verified**
 - How LinkedIn itself shows the preview.
+
+## 2026-12-27: a visual identity of its own
+**Done**
+- New palette (chalkboard green, white, highlighter yellow), typeface (Schibsted Grotesk), logo and tab icon; the old look was the common indigo-violet gradient, and the tab icon was still the framework's default.
+- Landing page rebuilt around the product's one idea: a marker sweeps over the teacher's sentence and the finding appears beside it. The demo is now the first button.
+- App: green sidebar, summary strip instead of five cards, highlighter on quotes and on the selected requirement.
+
+**Decisions**
+- **Yellow has a meaning.** It marks evidence, the current place (today, the active page) and demo mode, so it isn't used as decoration in the app.
+- **E2E runs with reduced motion.** Every animation ends in the static state, which is what the tests check; accessibility was also checked once with motion on, after the animations ended.
+
+**Verified**
+- `npm run check`; full E2E: 100 passed, 9 skipped, and 1 failure in a test that looked for the old highlight class, which passes with the new one. No WCAG 2.1 A/AA violations on 7 pages in light and dark with motion on.

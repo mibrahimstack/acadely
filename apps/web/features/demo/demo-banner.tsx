@@ -6,9 +6,9 @@ export function DemoBanner() {
   return (
     <div
       role="status"
-      className="bg-info-soft text-info flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 py-2 text-center text-xs sm:text-sm"
+      className="bg-highlight text-highlight-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 py-2 text-center text-xs sm:text-sm"
     >
-      <span className="flex items-center gap-1.5 font-medium">
+      <span className="flex items-center gap-1.5 font-semibold">
         <FlaskConical className="size-4" aria-hidden />
         Demo mode
       </span>

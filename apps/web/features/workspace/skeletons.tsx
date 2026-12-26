@@ -13,7 +13,7 @@ export function DashboardSkeleton() {
           <Skeleton key={i} className="h-24 rounded-xl" />
         ))}
       </div>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <ListCardSkeleton rows={5} />
         <ListCardSkeleton rows={4} />
       </div>
@@ -64,7 +64,7 @@ export function DetailSkeleton() {
         <Skeleton className="h-5 w-24" />
         <Skeleton className="h-5 w-24" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Skeleton className="h-64 rounded-xl" />
         <Skeleton className="h-64 rounded-xl" />
       </div>

@@ -44,15 +44,15 @@ import { formatDue } from "@/lib/time/deadline";
 
 /** Distinct, accessible course colors, assigned deterministically from the Classroom id. */
 const PALETTE = [
-  "#5b5bd6",
+  "#1d4ed8",
   "#0d9488",
   "#c2410c",
-  "#9333ea",
+  "#86358c",
   "#be123c",
   "#0369a1",
   "#4d7c0f",
   "#a16207",
-  "#7c3aed",
+  "#475569",
   "#0f766e",
 ];
 

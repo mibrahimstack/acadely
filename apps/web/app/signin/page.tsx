@@ -151,10 +151,6 @@ export default function SignInPage({ searchParams }: PageProps<"/signin">) {
       tabIndex={-1}
       className="relative flex flex-1 items-center justify-center px-4 py-12 outline-none"
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(50%_40%_at_50%_0%,oklch(0.7_0.15_280/0.15),transparent_70%)]"
-      />
       <div className="w-full max-w-lg space-y-6">
         <div className="flex items-center justify-between">
           <Link href="/" aria-label="Acadely home">

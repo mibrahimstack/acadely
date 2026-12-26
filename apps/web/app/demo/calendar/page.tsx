@@ -24,10 +24,7 @@ async function DemoCalendar() {
 export default function DemoCalendarPage() {
   return (
     <>
-      <PageHeader
-        title="Calendar"
-        description="Deadlines by day. Reminder settings arrive with deadline monitoring (Phase 8)."
-      />
+      <PageHeader title="Calendar" description="Deadlines by day, in your time zone." />
       <Suspense fallback={<CalendarSkeleton />}>
         <DemoCalendar />
       </Suspense>

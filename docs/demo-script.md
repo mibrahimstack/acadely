@@ -3,7 +3,7 @@
 A 5–7 minute walkthrough. Part A needs nothing but the web app (sample data at `/demo`, no Google account, no AI model). Part B shows the live features with a real Google account and the local model. Every claim below is shown on screen; numbers come from [testing.md](testing.md).
 
 ## Setup
-- Part A: `npm run dev:web` (or the full stack), then open http://localhost:3000/demo. The purple banner says it is sample data and nothing is saved.
+- Part A: `npm run dev:web` (or the full stack), then open http://localhost:3000/demo. The yellow banner says it is sample data and nothing is saved.
 - Part B: the full local setup from the README, signed in with a Google account that is enrolled as a student in Classroom.
 
 ## Part A: the sample workspace (`/demo`)

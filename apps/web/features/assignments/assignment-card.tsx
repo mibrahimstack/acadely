@@ -20,17 +20,17 @@ export function AssignmentCard({
 }) {
   const { done, total } = a.taskProgress;
   return (
-    <Card className="hover:border-primary/40 relative gap-3 p-4 transition-colors focus-within:ring-ring/50 focus-within:ring-[3px]">
+    <Card className="group hover:ring-primary/45 relative gap-3 p-4 transition-shadow duration-200 hover:shadow-[0_14px_28px_-20px_oklch(0.275_0.048_170/0.6)] focus-within:ring-ring/50 focus-within:ring-[3px]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <CourseTag course={course} />
-          <h3 className="font-medium leading-snug">
+          <h3 className="text-base leading-snug font-semibold">
             {/* Stretched link: the whole card is clickable, badges stay focusable above it. */}
             <Link
               href={`${basePath}/assignments/${a.id}`}
               className="outline-none after:absolute after:inset-0"
             >
-              {a.title}
+              <span className="marker marker-hover">{a.title}</span>
             </Link>
           </h3>
         </div>

@@ -162,7 +162,7 @@ export function AssignmentDetailView({
   const requirements = a.analysis?.requirements ?? [];
 
   return (
-    <div className="space-y-6">
+    <div className="settle space-y-6">
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>
@@ -180,7 +180,7 @@ export function AssignmentDetailView({
       <header className="space-y-3">
         <CourseTag course={course} />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <h1 className="text-2xl font-semibold tracking-tight">{a.title}</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-balance">{a.title}</h1>
           <div className="flex shrink-0 gap-2">
             {a.source.url ? (
               <Button asChild variant="outline" size="sm">
@@ -258,7 +258,7 @@ export function AssignmentDetailView({
       <ConflictsPanel conflicts={a.conflicts} onResolve={resolveConflict} />
 
       <Tabs defaultValue="instructions" className="gap-4">
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="instructions">Instructions</TabsTrigger>
           <TabsTrigger value="plan">
             Task plan{a.tasks.length ? ` (${a.taskProgress.done}/${a.taskProgress.total})` : ""}

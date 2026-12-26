@@ -12,9 +12,14 @@
   --color-warning-soft: var(--warning-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-ink-muted: var(--ink-muted);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-schibsted);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -56,88 +61,100 @@
 }
 
 :root {
-  /* Acadely palette: deep indigo primary, soft violet accent, cool neutrals.
+  /* Acadely palette: chalkboard green ink on white, with one highlighter yellow that marks
+     evidence (quotes) and the current place, nothing decorative.
      Text tokens meet WCAG AA (4.5:1) on their intended backgrounds. */
-  --background: oklch(0.992 0.002 270);
-  --foreground: oklch(0.2 0.02 270);
+  --background: oklch(0.985 0.004 160);
+  --foreground: oklch(0.235 0.028 170);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 270);
+  --card-foreground: oklch(0.235 0.028 170);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.02 270);
-  --primary: oklch(0.49 0.2 273);
-  --primary-foreground: oklch(0.985 0.005 270);
-  --secondary: oklch(0.962 0.008 270);
-  --secondary-foreground: oklch(0.28 0.03 270);
-  --muted: oklch(0.965 0.006 270);
-  --muted-foreground: oklch(0.49 0.02 270);
-  --accent: oklch(0.955 0.022 292);
-  --accent-foreground: oklch(0.38 0.15 292);
-  --destructive: oklch(0.5 0.2 25);
-  --destructive-soft: oklch(0.965 0.025 25);
-  --success: oklch(0.47 0.12 155);
-  --success-soft: oklch(0.965 0.035 155);
-  --warning: oklch(0.5 0.12 65);
-  --warning-soft: oklch(0.97 0.05 85);
-  --info: oklch(0.45 0.17 292);
-  --info-soft: oklch(0.96 0.025 292);
-  --border: oklch(0.915 0.008 270);
-  --input: oklch(0.9 0.01 270);
-  --ring: oklch(0.6 0.17 273);
-  --chart-1: oklch(0.55 0.2 273);
-  --chart-2: oklch(0.6 0.18 300);
-  --chart-3: oklch(0.65 0.12 190);
-  --chart-4: oklch(0.75 0.15 75);
-  --chart-5: oklch(0.63 0.19 15);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.982 0.004 270);
-  --sidebar-foreground: oklch(0.25 0.02 270);
-  --sidebar-primary: oklch(0.49 0.2 273);
-  --sidebar-primary-foreground: oklch(0.985 0.005 270);
-  --sidebar-accent: oklch(0.945 0.014 272);
-  --sidebar-accent-foreground: oklch(0.22 0.03 270);
-  --sidebar-border: oklch(0.92 0.008 270);
-  --sidebar-ring: oklch(0.6 0.17 273);
+  --popover-foreground: oklch(0.235 0.028 170);
+  --primary: oklch(0.375 0.072 168);
+  --primary-foreground: oklch(0.985 0.01 160);
+  --secondary: oklch(0.95 0.01 165);
+  --secondary-foreground: oklch(0.3 0.04 170);
+  --muted: oklch(0.958 0.007 165);
+  --muted-foreground: oklch(0.47 0.022 170);
+  --accent: oklch(0.945 0.02 165);
+  --accent-foreground: oklch(0.33 0.065 168);
+  --destructive: oklch(0.5 0.19 27);
+  --destructive-soft: oklch(0.96 0.025 27);
+  --success: oklch(0.45 0.11 152);
+  --success-soft: oklch(0.955 0.04 155);
+  --warning: oklch(0.49 0.11 62);
+  --warning-soft: oklch(0.965 0.045 82);
+  --info: oklch(0.43 0.085 235);
+  --info-soft: oklch(0.955 0.02 235);
+  --border: oklch(0.895 0.01 165);
+  --input: oklch(0.87 0.014 165);
+  --ring: oklch(0.55 0.1 168);
+  --chart-1: oklch(0.5 0.1 168);
+  --chart-2: oklch(0.82 0.16 100);
+  --chart-3: oklch(0.55 0.1 235);
+  --chart-4: oklch(0.65 0.15 45);
+  --chart-5: oklch(0.55 0.15 350);
+  --highlight: oklch(0.91 0.17 103);
+  --highlight-foreground: oklch(0.235 0.028 170);
+  --ink: oklch(0.275 0.048 170);
+  --ink-foreground: oklch(0.97 0.012 160);
+  --ink-muted: oklch(0.8 0.03 165);
+  --sidebar: oklch(0.275 0.048 170);
+  --sidebar-foreground: oklch(0.9 0.02 165);
+  --sidebar-primary: oklch(0.91 0.17 103);
+  --sidebar-primary-foreground: oklch(0.235 0.028 170);
+  --sidebar-accent: oklch(0.345 0.052 170);
+  --sidebar-accent-foreground: oklch(0.985 0.01 160);
+  --sidebar-border: oklch(0.36 0.045 170);
+  --sidebar-ring: oklch(0.91 0.17 103);
+  --radius: 0.45rem;
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .dark {
-  --background: oklch(0.155 0.012 272);
-  --foreground: oklch(0.965 0.005 270);
-  --card: oklch(0.195 0.014 272);
-  --card-foreground: oklch(0.965 0.005 270);
-  --popover: oklch(0.205 0.015 272);
-  --popover-foreground: oklch(0.965 0.005 270);
-  --primary: oklch(0.7 0.15 275);
-  --primary-foreground: oklch(0.17 0.03 272);
-  --secondary: oklch(0.255 0.016 272);
-  --secondary-foreground: oklch(0.93 0.008 270);
-  --muted: oklch(0.245 0.014 272);
-  --muted-foreground: oklch(0.72 0.015 270);
-  --accent: oklch(0.29 0.05 292);
-  --accent-foreground: oklch(0.9 0.06 292);
-  --destructive: oklch(0.7 0.17 22);
-  --destructive-soft: oklch(0.3 0.07 22 / 45%);
-  --success: oklch(0.78 0.13 155);
-  --success-soft: oklch(0.3 0.06 155 / 45%);
-  --warning: oklch(0.82 0.13 80);
-  --warning-soft: oklch(0.32 0.06 75 / 45%);
-  --info: oklch(0.8 0.1 292);
-  --info-soft: oklch(0.3 0.06 292 / 45%);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.62 0.15 275);
-  --chart-1: oklch(0.7 0.15 275);
-  --chart-2: oklch(0.72 0.14 300);
-  --chart-3: oklch(0.75 0.1 190);
-  --chart-4: oklch(0.8 0.13 75);
-  --chart-5: oklch(0.72 0.16 15);
-  --sidebar: oklch(0.175 0.013 272);
-  --sidebar-foreground: oklch(0.93 0.008 270);
-  --sidebar-primary: oklch(0.7 0.15 275);
-  --sidebar-primary-foreground: oklch(0.17 0.03 272);
-  --sidebar-accent: oklch(0.25 0.02 272);
-  --sidebar-accent-foreground: oklch(0.965 0.005 270);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.62 0.15 275);
+  --background: oklch(0.185 0.018 172);
+  --foreground: oklch(0.955 0.01 160);
+  --card: oklch(0.222 0.021 172);
+  --card-foreground: oklch(0.955 0.01 160);
+  --popover: oklch(0.235 0.022 172);
+  --popover-foreground: oklch(0.955 0.01 160);
+  --primary: oklch(0.9 0.165 103);
+  --primary-foreground: oklch(0.235 0.028 170);
+  --secondary: oklch(0.285 0.022 172);
+  --secondary-foreground: oklch(0.94 0.012 160);
+  --muted: oklch(0.27 0.02 172);
+  --muted-foreground: oklch(0.74 0.02 165);
+  --accent: oklch(0.31 0.035 170);
+  --accent-foreground: oklch(0.94 0.03 160);
+  --destructive: oklch(0.73 0.15 25);
+  --destructive-soft: oklch(0.3 0.07 25 / 45%);
+  --success: oklch(0.8 0.13 155);
+  --success-soft: oklch(0.34 0.06 155 / 50%);
+  --warning: oklch(0.82 0.12 75);
+  --warning-soft: oklch(0.34 0.06 70 / 50%);
+  --info: oklch(0.8 0.08 230);
+  --info-soft: oklch(0.32 0.05 235 / 50%);
+  --border: oklch(1 0.01 160 / 11%);
+  --input: oklch(1 0.01 160 / 17%);
+  --ring: oklch(0.8 0.13 103);
+  --chart-1: oklch(0.72 0.11 165);
+  --chart-2: oklch(0.88 0.16 103);
+  --chart-3: oklch(0.72 0.09 235);
+  --chart-4: oklch(0.75 0.13 50);
+  --chart-5: oklch(0.72 0.13 350);
+  --highlight: oklch(0.9 0.165 103);
+  --highlight-foreground: oklch(0.235 0.028 170);
+  --ink: oklch(0.15 0.018 172);
+  --ink-foreground: oklch(0.97 0.012 160);
+  --ink-muted: oklch(0.78 0.025 165);
+  --sidebar: oklch(0.15 0.018 172);
+  --sidebar-foreground: oklch(0.88 0.015 165);
+  --sidebar-primary: oklch(0.9 0.165 103);
+  --sidebar-primary-foreground: oklch(0.235 0.028 170);
+  --sidebar-accent: oklch(0.255 0.03 172);
+  --sidebar-accent-foreground: oklch(0.985 0.01 160);
+  --sidebar-border: oklch(1 0.01 160 / 9%);
+  --sidebar-ring: oklch(0.9 0.165 103);
 }
 
 @layer base {
@@ -153,6 +170,10 @@
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    background: var(--highlight);
+    color: var(--highlight-foreground);
   }
 }
 
@@ -170,10 +191,106 @@
 @keyframes reveal-up {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(18px);
   }
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* Highlighter: a fill that sweeps along the text, across line breaks, like a marker. */
+.marker {
+  --marker-fill: color-mix(in oklch, var(--highlight) 80%, transparent);
+  background: linear-gradient(var(--marker-fill), var(--marker-fill)) no-repeat 0 60% / 100% 82%;
+  color: inherit;
+}
+.dark .marker {
+  --marker-fill: color-mix(in oklch, var(--highlight) 32%, transparent);
+}
+
+/* Drawn only while its row (.group) is hovered or focused. */
+.marker-hover {
+  background-size: 0% 82%;
+  transition: background-size 450ms var(--ease-out-soft);
+}
+.group:hover .marker-hover,
+.group:focus-within .marker-hover {
+  background-size: 100% 82%;
+}
+/* The other quotes, while one is selected. */
+.marker-soft {
+  --marker-fill: color-mix(in oklch, var(--highlight) 28%, transparent);
+}
+.dark .marker-soft {
+  --marker-fill: color-mix(in oklch, var(--highlight) 16%, transparent);
+}
+/* A stronger stroke for the quote behind the selected requirement. */
+.marker-strong {
+  --marker-fill: var(--highlight);
+  color: var(--highlight-foreground);
+}
+.dark .marker-strong {
+  --marker-fill: var(--highlight);
+}
+
+/* Everything below is motion only: without it, every element is in its final state. */
+@media (prefers-reduced-motion: no-preference) {
+  .marker-sweep {
+    animation: marker-sweep 700ms var(--ease-out-soft) var(--delay, 0ms) backwards;
+  }
+  .note-in {
+    animation: note-in 450ms var(--ease-out-soft) var(--delay, 0ms) backwards;
+  }
+  .line-draw {
+    transform-origin: left;
+    animation: line-draw 350ms ease-out var(--delay, 0ms) backwards;
+  }
+  .grow-in {
+    transform-origin: left;
+    animation: line-draw 700ms var(--ease-out-soft) 150ms backwards;
+  }
+  /* Page content settles in, one block after another. */
+  .settle > * {
+    animation: settle 420ms var(--ease-out-soft) backwards;
+  }
+  .settle > :nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .settle > :nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .settle > :nth-child(n + 4) {
+    animation-delay: 180ms;
+  }
+  @supports (animation-timeline: view()) {
+    .line-draw-scroll {
+      transform-origin: left;
+      animation: line-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 45%;
+    }
+  }
+}
+@keyframes marker-sweep {
+  from {
+    background-size: 0% 82%;
+  }
+}
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+@keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }

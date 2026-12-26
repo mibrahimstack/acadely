@@ -98,7 +98,7 @@ export function AssignmentsView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="settle space-y-4">
       <div role="search" className="flex flex-col gap-2 xl:flex-row xl:items-center">
         <div className="relative flex-1">
           <Search

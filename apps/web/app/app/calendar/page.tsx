@@ -28,7 +28,7 @@ export default function CalendarPage() {
     <>
       <PageHeader
         title="Calendar"
-        description="Your Classroom deadlines by day. Reminder scheduling arrives with deadline monitoring (Phase 8)."
+        description="Your Classroom deadlines by day. Choose your reminders in Settings."
       />
       <Suspense fallback={<CalendarSkeleton />}>
         <Calendar />

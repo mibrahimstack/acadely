@@ -27,7 +27,12 @@ function NavItems({ space, pathname }: { space: WorkspaceSpace; pathname: string
         const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         return (
           <SidebarMenuItem key={item.href}>
-            <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
+            <SidebarMenuButton
+              asChild
+              isActive={active}
+              tooltip={item.label}
+              className="before:bg-sidebar-primary relative h-9 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:origin-center before:scale-y-0 before:rounded-full before:transition-transform before:duration-200 data-active:font-semibold data-active:before:scale-y-100"
+            >
               <Link href={href} aria-current={active ? "page" : undefined}>
                 <item.icon />
                 <span>{item.label}</span>

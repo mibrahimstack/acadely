@@ -120,7 +120,7 @@ export const demoCourses: CourseSummary[] = [
     id: "c_ml",
     name: "CS 301 · Machine Learning",
     section: "Section A",
-    color: "#5b5bd6",
+    color: "#1d4ed8",
     sourceUrl: null,
   },
   {
@@ -141,7 +141,7 @@ export const demoCourses: CourseSummary[] = [
     id: "c_os",
     name: "CS 240 · Operating Systems",
     section: null,
-    color: "#9333ea",
+    color: "#86358c",
     sourceUrl: null,
   },
 ];
