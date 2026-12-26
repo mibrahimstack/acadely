@@ -1,6 +1,7 @@
 import "server-only";
 import { createOAuthClient, type OAuthConfig } from "@acadely/google";
 import { parseKeyring, type Keyring } from "@acadely/security";
+import { EnvValidationError, type ServerEnv } from "@acadely/validation";
 import { serverEnv } from "./env";
 import { googleDepsFor, type GoogleAuthDeps } from "./auth-service";
 
@@ -12,10 +13,17 @@ export type AuthConfig =
 
 /**
  * Google sign-in configuration. When something is missing, sign-in is shown as
- * "not configured" (with the variable names) instead of failing at Google.
+ * "not configured" (with the variable names) instead of failing at Google. That includes a
+ * server with no environment at all, such as a public host that only serves the demo.
  */
 export function authConfig(): AuthConfig {
-  const env = serverEnv();
+  let env: ServerEnv;
+  try {
+    env = serverEnv();
+  } catch (e) {
+    if (e instanceof EnvValidationError) return { configured: false, missing: e.variables };
+    throw e;
+  }
   const missing = [
     !env.GOOGLE_CLIENT_ID && "GOOGLE_CLIENT_ID",
     !env.GOOGLE_CLIENT_SECRET && "GOOGLE_CLIENT_SECRET",

@@ -7,7 +7,6 @@ import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { signInErrorMessage } from "@/features/auth/signin-errors";
 import { authConfig } from "@/lib/server/auth-config";
-import { serverEnv } from "@/lib/server/env";
 import { getOptionalUser } from "@/lib/server/session";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -79,7 +78,7 @@ async function SignInActions({
   const code = typeof params.error === "string" ? params.error : null;
   // The "not configured" notice below already explains that case; don’t show it twice.
   const error = signInErrorMessage(code === "not_configured" && !config.configured ? null : code);
-  const dev = serverEnv().NODE_ENV === "development";
+  const dev = process.env.NODE_ENV === "development";
 
   return (
     <>

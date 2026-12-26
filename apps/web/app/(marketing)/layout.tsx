@@ -62,6 +62,14 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
             <a href="#faq" className="hover:text-foreground">
               FAQ
             </a>
+            <a
+              href="https://github.com/mibrahimstack/acadely"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-foreground"
+            >
+              Source on GitHub
+            </a>
           </nav>
         </div>
         <p className="text-muted-foreground mx-auto max-w-6xl px-4 pb-8 text-xs md:px-6">

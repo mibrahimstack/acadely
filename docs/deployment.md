@@ -109,6 +109,16 @@ Before inviting students, publish a privacy policy. [privacy-policy-template.md]
 | Analysis times out | Raise `AI_TIMEOUT_S`, or use a smaller model or faster hardware |
 | A service is `unhealthy` | `docker compose -f docker-compose.prod.yml logs <service>` |
 
+## 11. Demo only, on Vercel
+To share a link without running a server: the landing page and `/demo` need no database, Google project or AI model. Nobody can sign in there, and the sign-in page says so and points to the demo.
+
+1. At [vercel.com/new](https://vercel.com/new), sign in with GitHub and import the repository.
+2. Next to **Root Directory**, click **Edit** and choose `apps/web`. The build also needs files outside that folder (`packages/`, `infrastructure/`), so if the project has a setting for including them, leave it on.
+3. Add **no environment variables**. Never put a real `.env` there: this deployment doesn't use it.
+4. **Deploy.** Later pushes to `main` redeploy it.
+
+`/api/health` answers 503 on this deployment, correctly: there are no data stores. The link preview (LinkedIn, WhatsApp) comes from `apps/web/app/opengraph-image.png`; to refresh it, see `apps/web/e2e/screenshots.spec.ts`.
+
 ## Verification
 Followed on 2026-12-10 on the development machine (Docker Desktop 29, WSL 2), as a separate Compose project with `ACADELY_DOMAIN=localhost`, `HTTP_PORT=8080`, `HTTPS_PORT=8443`, fresh random secrets, and `OLLAMA_URL` pointing at the host's Ollama (the models were already pulled there):
 

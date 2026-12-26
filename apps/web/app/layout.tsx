@@ -7,10 +7,20 @@ import "./globals.css";
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
+const description =
+  "An evidence-based AI academic assistant for Google Classroom. Every deadline and requirement linked to its source.";
+
 export const metadata: Metadata = {
   title: { default: "Acadely", template: "%s · Acadely" },
-  description:
-    "An evidence-based AI academic assistant for Google Classroom. Every deadline and requirement linked to its source.",
+  description,
+  // Link previews (LinkedIn, WhatsApp, …). The image is opengraph-image.png in this folder.
+  openGraph: {
+    type: "website",
+    siteName: "Acadely",
+    title: "Acadely: every deadline and requirement, traced to its source",
+    description,
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

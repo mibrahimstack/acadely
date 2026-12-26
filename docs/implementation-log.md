@@ -416,3 +416,17 @@
 **Follow-up: first run on real Google**
 - The client type is accepted: the picker opened, returned the chosen file's id, and the token exchange succeeded.
 - The download failed because the Google Drive API wasn't enabled in the Cloud project. The message on the assignment page named that cause, and nothing was stored. The file was uploaded by hand instead.
+
+## 2026-12-26: a demo that can be shared as a link
+**Done**
+- A server with no environment variables serves the landing page and the demo, so the demo can be hosted alone (docs/deployment.md §11).
+- Link preview title, text and image; a link to the source in the footer.
+
+**Found while testing**
+- On such a server the sign-in page crashed instead of saying sign-in isn't set up: `AI_ENGINE_TOKEN` is required, and reading the configuration threw. The E2E server always has a token, so no test saw it. `authConfig()` now reports it as not configured, with unit tests, and `/api/auth/google` checks the configuration before the rate limit, which needs Redis.
+
+**Verified**
+- A fresh clone, installed with `npm ci` and built and started with no `.env`: landing, demo and sign-in pages load without browser errors.
+
+**Not verified**
+- The deployment on Vercel itself.

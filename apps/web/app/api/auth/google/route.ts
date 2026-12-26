@@ -15,10 +15,11 @@ export async function GET(request: NextRequest) {
   const signin = (error: string) =>
     NextResponse.redirect(new URL(`/signin?error=${error}`, request.url));
 
-  if (await checkRateLimit(limits.authStart, clientIp(request.headers)))
-    return signin("too_many_requests");
+  // Before the rate limit: a demo-only server has no Redis to count attempts in.
   const config = authConfig();
   if (!config.configured) return signin("not_configured");
+  if (await checkRateLimit(limits.authStart, clientIp(request.headers)))
+    return signin("too_many_requests");
 
   const requested = request.nextUrl.searchParams.get("intent");
   const intent = requested === "reconnect" || requested === "connect_gmail" ? requested : "signin";
