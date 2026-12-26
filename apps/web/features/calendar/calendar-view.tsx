@@ -71,7 +71,9 @@ export function CalendarView({
           hour: "numeric",
           minute: "2-digit",
         }).format(new Date(a.due.instant))
-      : "date only";
+      : a.due
+        ? "date only"
+        : "no due date";
 
   const Chip = ({ a, detailed }: { a: AssignmentSummary; detailed?: boolean }) => {
     const course = courseById.get(a.courseId);

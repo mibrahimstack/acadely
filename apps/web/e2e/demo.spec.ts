@@ -108,6 +108,10 @@ test.describe("calendar", () => {
     await page.getByRole("radio", { name: "Week" }).click();
     await expect(page.getByRole("grid")).toBeHidden();
     await expect(page.getByText("No due date in source (1)")).toBeVisible();
+    // An assignment without a date must not be labelled as having one.
+    const undated = page.getByRole("link", { name: /Problem set 5/ });
+    await expect(undated).toContainText("no due date");
+    await expect(undated).not.toContainText("date only");
   });
 });
 

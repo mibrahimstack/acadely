@@ -443,5 +443,8 @@
 - **Yellow has a meaning.** It marks evidence, the current place (today, the active page) and demo mode, so it isn't used as decoration in the app.
 - **E2E runs with reduced motion.** Every animation ends in the static state, which is what the tests check; accessibility was also checked once with motion on, after the animations ended.
 
+**Found afterwards**
+- The calendar labelled assignments with no due date "date only", as if they had a date without a time. They now say "no due date", with a test.
+
 **Verified**
 - `npm run check`; full E2E: 100 passed, 9 skipped, and 1 failure in a test that looked for the old highlight class, which passes with the new one. No WCAG 2.1 A/AA violations on 7 pages in light and dark with motion on.
